@@ -51,6 +51,7 @@ npx agent-swarms team <folder>   Draw one map of a whole team
 | `--json` | Print the map, which has no names in it but the one you give, and stop |
 | `--no-open` | Don't open anything in a browser |
 | `--yes` | Publish without asking first |
+| `--home-page` | Let the home page show your map to visitors when you publish it |
 
 ## Teams
 
@@ -93,7 +94,9 @@ sample of the agents and the totals. To read yours before you publish it, run
 computers.
 
 Anyone with the link can see a published map. Links are long and random, search engines are asked not
-to list them, and there is no page that lists maps. The key that deletes a map is made on your computer and saved in
+to list them, and there is no page that lists maps. The home page shows one at random, with a link to
+it, but only from people who said it could when they published.
+Deleting a map takes it off there too. The key that deletes a map is made on your computer and saved in
 `~/.swarms/published` on the computer that published it, and the site keeps only a hash of it.
 The site counts page views without cookies.
 
@@ -123,6 +126,8 @@ A few decisions, and why:
   name, so a stranger can't use the site to host anything else.
 - **A big map is a sample of whole swarms.** A dot for each of 200,000 agents is a smudge, and merging
   agents into bigger dots loses the shape of the swarms, which is what the map is for.
+- **The home page never shows a stranger's name.** Anyone can type anything as a name, and nobody checks
+  it. To take a map off the home page, delete `home/<id>` from the Blob store.
 - **No accounts.** A random key does the one thing an account would be for, which is deleting a map.
 - **Maps with more than 8,000 swarms use a simpler layout.** Letting that many settle would take
   minutes, and anyone may publish.

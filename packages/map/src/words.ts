@@ -1,6 +1,6 @@
 // Facts about a map, and the sentences that say them. The page, the link preview, and the
 // terminal all describe a map with these.
-import { BANDS, DAY, MODELS, type Computer, type SwarmMap, type Whole } from "./format.ts";
+import { BANDS, DAY, DOTS, MODELS, type Computer, type SwarmMap, type Whole } from "./format.ts";
 import { centers } from "./layout.ts";
 
 export const number = (n: number) => Math.round(n).toLocaleString("en-US");
@@ -149,6 +149,9 @@ export function lead(map: SwarmMap, f = facts(map)): string {
     (incomplete > 0 ? ` ${incomplete === everyone ? "Everyone" : `${number(incomplete)} of the ${plural(everyone, "person", "people")}`} had older sessions that were already deleted.` : "")
   );
 }
+
+/** Whether a map suits the home page: big enough to look like something, small enough to load at once, and with lines to draw. */
+export const showable = ({ agents }: SwarmMap) => agents.parent.length >= 500 && agents.parent.length <= DOTS * 1.2 && agents.messages.some((n) => n > 0);
 
 /** Whose messages the pink lines are. On your own computer, the page talks to you. */
 export const whose = (map: SwarmMap, mine: boolean) => (map.whole?.team ? "People’s" : mine ? "Your" : possessive(map.name));

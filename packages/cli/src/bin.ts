@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { facts, large, layOut, makeup, nameProblem, parseMap, plural, spoke, thin, who, type SwarmMap } from "@swarms/map";
+import { facts, large, layOut, makeup, nameProblem, parseMap, plural, showable, spoke, thin, who, type SwarmMap } from "@swarms/map";
 import { collect } from "./collect/index.ts";
 import { isWorker } from "./collect/jobs.ts";
 import { count, type Count } from "./count.ts";
@@ -34,6 +34,7 @@ Options
   --json             Print the map, which has no names in it but the one you give, and stop
   --no-open          Don't open anything in a browser
   --yes              Publish without asking first
+  --home-page        Let the home page show your map to visitors when you publish it
   --version, --help
 
 It reads what Claude Code, Codex, Antigravity, and T3 Code keep on this computer.
@@ -53,7 +54,7 @@ function options() {
       allowPositionals: true,
       options: {
         name: { type: "string" }, with: { type: "string", multiple: true, default: [] }, from: { type: "string" }, to: { type: "string" },
-        json: { type: "boolean", default: false }, "no-open": { type: "boolean", default: false }, yes: { type: "boolean", short: "y", default: false },
+        json: { type: "boolean", default: false }, "no-open": { type: "boolean", default: false }, yes: { type: "boolean", short: "y", default: false }, "home-page": { type: "boolean", default: false },
         version: { type: "boolean", short: "v", default: false }, help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -174,9 +175,16 @@ async function pickName(given: string | undefined, askFor: boolean, whose: "you"
 
 async function send(map: SwarmMap, values: Values): Promise<void> {
   parseMap(map); // The site makes the same check, so failing it here is a bug to report.
+  let home = values["home-page"];
+  if (showable(map)) {
+    if (!home && !values.yes) home = /^y(es)?$/i.test(await ask(`Can the home page of ${SITE.replace("https://", "")} show it too? It picks a map at random for each visitor. [y/N] `));
+  } else if (home) {
+    say("The home page only shows maps with 500 agents or more and some messages, so it won't show this one.");
+    home = false;
+  }
   if (process.stderr.isTTY) process.stderr.write("Publishing…");
-  const url = await publish(map).finally(() => process.stderr.isTTY && process.stderr.write("\r\x1b[K"));
-  say("Published. Anyone with this link can see it:");
+  const url = await publish(map, home).finally(() => process.stderr.isTTY && process.stderr.write("\r\x1b[K"));
+  say(home ? "Published. Visitors to the home page may see it within the hour, and so can anyone with this link:" : "Published. Anyone with this link can see it:");
   process.stdout.write(`${url}\n`);
   say(`To take it down: npx agent-swarms delete ${url}`);
   // The page greets the person who made it. The link above is the one to share.
