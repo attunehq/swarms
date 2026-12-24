@@ -92,7 +92,7 @@ export function team(paths: string[], name: string, progress: (fraction: number)
     files.push(file);
   }
   if (files.length < 2) throw new TeamProblem(`A team's map needs at least two people's files, and ${files.length === 0 ? "none of these has any agents" : `only ${files[0]} can be used`}.`);
-  if (alike > 0) notes.push(`${plural(alike, "small file")} had the same agents as another. Each was counted as its own person, so check that nobody's is in there twice.`);
+  if (alike > 0) notes.push(`${plural(alike, "small file")} had the same agents as another. Each was counted as a separate person, so check that nobody is in there twice.`);
   apart(spans);
   const map = combine(files.length, (i) => read(files[i]!)!, name);
   progress(1);
@@ -106,5 +106,5 @@ function apart(spans: { file: string; from: number; to: number }[]): void {
   const middle = spans.map((s) => s.from).sort((a, b) => a - b)[Math.floor(spans.length / 2)]!;
   const odd = middle - first.from > last.to - middle ? first : last;
   const day = (at: number) => new Date(at * DAY).toISOString().slice(0, 10);
-  throw new TeamProblem(`${odd.file} covers ${day(odd.from)} to ${day(odd.to - 1)}, which is ${LIMITS.weeks / 52} years or more from someone else's. If a computer's clock was wrong, make it again with --from or --to.`);
+  throw new TeamProblem(`${odd.file} covers ${day(odd.from)} to ${day(odd.to - 1)}, which is ${LIMITS.weeks / 52} years or more from someone else's. If a computer's clock was wrong, make that file again with --from or --to.`);
 }

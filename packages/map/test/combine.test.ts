@@ -37,7 +37,7 @@ describe("a small team", () => {
     assert.equal(who(map), "Acme: 3 people");
     assert.equal(headline(map), "Acme: 3 people, 496 agents");
     assert.match(post(map), /^We’ve run 496 coding agents and never spoke to \d\d% of them\. Here they are on one map\.$/);
-    assert.match(lead(map), / Each circle stands for 1 person\. Much of what ran before October 12 is missing\. 1 of the 3 people had older sessions that were already deleted\.$/);
+    assert.match(lead(map), / Each circle stands for 1 person\. Many sessions from before October 12 are missing\. 1 of the 3 people had older sessions that had already been deleted\.$/);
   });
   test("is one the site takes, unchanged", () => assert.deepEqual(parseMap(JSON.parse(JSON.stringify(map))), map));
   test("sends each person's messages out of their own tooth", () => {

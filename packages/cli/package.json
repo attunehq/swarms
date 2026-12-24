@@ -1,7 +1,7 @@
 {
   "name": "agent-swarms",
-  "version": "0.3.0",
-  "description": "See every coding agent you've run as one map. Reads Claude Code, Codex, Antigravity, and T3 Code on your computer.",
+  "version": "0.3.1",
+  "description": "See every coding agent you've run, on one map. Reads Claude Code, Codex, Antigravity, and T3 Code on your computer.",
   "type": "module",
   "license": "Apache-2.0",
   "author": "Attune",

@@ -79,7 +79,7 @@ test("the words about a map", () => {
   assert.deepEqual(highlights(facts({ ...map, grouped: [] })), [["Biggest swarm", "4 agents"], ["Busiest week", "2 agents"]]);
   assert.deepEqual(highlights(facts(map)), [["Busiest week", "2 agents"]]);
   assert.equal(headline({ ...alone(1), name: "" }), "1 agent");
-  assert.equal(lead(map), "Every coding agent still on record from 3 weeks on two computers: 1 swarm, and 2 agents that worked alone. A swarm is an agent and everything it started. Much of what ran before October 12 is missing.");
+  assert.equal(lead(map), "1 swarm and 2 agents that worked alone, over 3 weeks on two computers. A swarm is an agent and everything it started. Many sessions from before October 12 are missing.");
   assert.deepEqual(computerNames({ ...map, computers: ["mac", "windows", "mac"] }), ["Mac 1", "Windows PC", "Mac 2"]);
   const f = facts(map);
   assert.deepEqual([f.messages, f.messaged, f.byModel, f.bands.map((b) => b.swarms)], [5, 2, [2, 2, 1, 1], [2, 1, 0, 0, 0]]);

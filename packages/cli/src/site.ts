@@ -71,7 +71,7 @@ export async function publish(map: SwarmMap, home = false): Promise<string> {
     mkdirSync(PUBLISHED, { recursive: true, mode: 0o700 });
     writePrivate(fileOf(id), `${JSON.stringify({ id, url, key, name: map.name, at: new Date().toISOString() } satisfies Published, null, 2)}\n`);
   } catch (error) {
-    throw new SiteError(`Nothing was published: the key that would delete your map can't be saved in ${PUBLISHED} (${(error as NodeJS.ErrnoException).code}).`);
+    throw new SiteError(`Nothing was published, because the key for deleting your map later can't be saved in ${PUBLISHED} (${(error as NodeJS.ErrnoException).code}).`);
   }
   const body = gzipSync(JSON.stringify(map));
   const send = () => call(`/api/maps${home ? "?home" : ""}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "content-encoding": "gzip" }, body });
@@ -89,7 +89,7 @@ export async function publish(map: SwarmMap, home = false): Promise<string> {
 export async function remove(link: string): Promise<void> {
   const id = link.replace(/[?#].*$/, "").replace(/\/$/, "").split("/").at(-1);
   const map = isId(id) ? read(id) : null;
-  if (!map) throw new SiteError(`This computer has no key for ${link}. Only the computer that published a map can delete it. Its keys are in ${PUBLISHED}.`);
+  if (!map) throw new SiteError(`This computer has no key for ${link}. Only the computer that published a map can delete it. This computer's keys are in ${PUBLISHED}.`);
   await call(`/api/maps/${map.id}`, { method: "DELETE", headers: { authorization: `Bearer ${map.key}` } }, 404);
   rmSync(fileOf(map.id));
 }

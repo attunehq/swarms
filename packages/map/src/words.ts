@@ -5,7 +5,7 @@ import { centers } from "./layout.ts";
 
 export const number = (n: number) => Math.round(n).toLocaleString("en-US");
 export const plural = (n: number, one: string, many = `${one}s`) => `${number(n)} ${n === 1 ? one : many}`;
-const possessive = (name: string) => (name ? `${name}’s` : "One person’s");
+const possessive = (name: string) => (name ? `${name}’s` : "A person’s");
 
 export const weekStart = (map: SwarmMap, week: number) => new Date(Date.parse(`${map.start}T12:00:00Z`) + week * 7 * DAY);
 export const date = (d: Date, style: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", year: "numeric" }) => d.toLocaleDateString("en-US", { ...style, timeZone: "UTC" });
@@ -76,9 +76,9 @@ export function facts(map: SwarmMap): Facts {
   return f;
 }
 
-/** "591 swarms, and 2,074 agents that worked alone" */
+/** "591 swarms and 2,074 agents that worked alone" */
 export const makeup = (f: Facts) =>
-  [f.swarms > 0 && plural(f.swarms, "swarm"), f.alone > 0 && `${plural(f.alone, "agent")} that worked alone`].filter(Boolean).join(", and ");
+  [f.swarms > 0 && plural(f.swarms, "swarm"), f.alone > 0 && `${plural(f.alone, "agent")} that worked alone`].filter(Boolean).join(" and ");
 
 /** "18,100", or "1.8 million", which is easier to take in than its digits. */
 export const large = (n: number) => (n < 1e6 ? number(n) : n < 1e9 ? `${short(n / 1e6)} million` : `${short(n / 1e9)} billion`);
@@ -137,16 +137,16 @@ export function highlights(f: Facts): [label: string, value: string][] {
 export function lead(map: SwarmMap, f = facts(map)): string {
   const { whole } = map;
   const words = ["", "one computer", "two computers", "three computers", "four computers", "five computers"][f.computers] ?? `${number(f.computers)} computers`;
-  const since = map.weeks === 1 ? `the week of ${date(weekStart(map, 0))}` : `${map.weeks} weeks`;
+  const when = map.weeks === 1 ? `in the week of ${date(weekStart(map, 0))}` : `over ${map.weeks} weeks`;
   const stand = [whole && whole.each > 1 && `ach dot stands for about ${large(whole.each)} agents`, whole?.team && `ach circle ${whole.each > 1 ? "" : "stands "}for ${sharing(whole.team)}`].filter(Boolean);
   const drawn = stand.length > 0 ? `E${stand.join(", and e")}` : "";
   const { people: everyone, incomplete } = whole?.team ?? { people: 0, incomplete: 0 };
   return (
-    `Every coding agent still on record from ${since} on ${words}: ${makeup(f)}.` +
+    `${makeup(f)}, ${when} on ${words}.` +
     (f.swarms > 0 ? " A swarm is an agent and everything it started." : "") +
     (drawn ? ` ${drawn}.` : "") +
-    (map.partialBefore > 0 ? ` Much of what ran before ${date(weekStart(map, map.partialBefore), { month: "long", day: "numeric" })} is missing.` : "") +
-    (incomplete > 0 ? ` ${incomplete === everyone ? "Everyone" : `${number(incomplete)} of the ${plural(everyone, "person", "people")}`} had older sessions that were already deleted.` : "")
+    (map.partialBefore > 0 ? ` Many sessions from before ${date(weekStart(map, map.partialBefore), { month: "long", day: "numeric" })} are missing.` : "") +
+    (incomplete > 0 ? ` ${incomplete === everyone ? "Everyone" : `${number(incomplete)} of the ${plural(everyone, "person", "people")}`} had older sessions that had already been deleted.` : "")
   );
 }
 
@@ -154,17 +154,17 @@ export function lead(map: SwarmMap, f = facts(map)): string {
 export const showable = ({ agents }: SwarmMap) => agents.parent.length >= 500 && agents.parent.length <= DOTS * 1.2 && agents.messages.some((n) => n > 0);
 
 /** Whose messages the pink lines are. On your own computer, the page talks to you. */
-export const whose = (map: SwarmMap, mine: boolean) => (map.whole?.team ? "People’s" : mine ? "Your" : possessive(map.name));
+export const whose = (map: SwarmMap, mine: boolean) => (map.whole?.team ? "The team’s" : mine ? "Your" : possessive(map.name));
 
 const COUNTING: [title: string, text: string][] = [
-  ["Counted once each", "Any session with its own context that did work: the ones a person opened, subagents, workflow agents, command-line runs, automatic reviewers, and permission checks."],
-  ["Left out", "Sessions that only named something or answered a ping, sessions that never got a reply, and second copies of an agent that two tools recorded."],
-  ["Probably missing", "Anything a tool had already deleted. Claude Code, for one, deletes sessions after 30 days unless told otherwise. Treat the total as a floor."],
-  ["Inferred", "A command-line run joins the agent that was working in the same folder at the time. Runs that shared an extra checkout with nothing above them are drawn as one swarm."],
+  ["Counted", "Every session that had its own context and did some work: ones a person opened, subagents, workflow agents, command-line runs, automatic reviews, and permission checks."],
+  ["Left out", "Sessions that only wrote a title or checked that a model was responding, sessions that never got a reply, and duplicates of an agent that two tools recorded."],
+  ["Possibly missing", "Sessions that a tool had already deleted. Claude Code deletes them after 30 days by default, so the real total may be higher."],
+  ["Estimated", "A command-line run is assumed to have been started by the agent working in the same folder at the time. If there wasn’t one, runs that shared a Git worktree are drawn as one swarm."],
 ];
 export const counting = ({ whole }: SwarmMap): typeof COUNTING => [
   ...COUNTING,
   ...(whole && whole.each > 1
-    ? [["Drawn as a sample", `There are too many agents for a dot each, so of every ${large(whole.each)} swarms of about the same size, one is drawn. The numbers and charts count every agent.`] as [string, string]]
+    ? [["Drawn as a sample", `There are too many agents to draw a dot for each, so the map shows one of every ${large(whole.each)} swarms of about the same size. The numbers and charts count every agent.`] as [string, string]]
     : []),
 ];
