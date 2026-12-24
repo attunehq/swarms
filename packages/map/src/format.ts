@@ -69,7 +69,7 @@ export type Whole = {
 
 /** The sizes of swarm that the charts tell apart. */
 export const BANDS: [from: number, to: number, label: string][] = [
-  [1, 1, "Working alone"],
+  [1, 1, "Worked alone"],
   [2, 5, "2 to 5 agents"],
   [6, 20, "6 to 20 agents"],
   [21, 100, "21 to 100 agents"],

@@ -17,28 +17,29 @@ import { team, TeamProblem } from "./team.ts";
 
 declare const VERSION: string | undefined;
 
-const HELP = `See every coding agent you've run as one map.
+const HELP = `See every coding agent you've run, on one map.
 
   npx agent-swarms                 Draw your map and open it, then offer to publish it
   npx agent-swarms publish         Publish your map and get a link to share
   npx agent-swarms delete <link>   Take a published map down
-  npx agent-swarms export <file>   Save this computer's records, to combine on another
-  npx agent-swarms team <folder>   Draw one map of a whole team, from a file each person
+  npx agent-swarms export <file>   Save this computer's records, to use in another computer's map
+  npx agent-swarms team <folder>   Draw one map of your whole team, from a file each person
                                    makes with: npx agent-swarms --json > sam.json
 
 Options
-  --name <name>      What to call you or your team on the map, like "One Sam, 1,204 agents"
-  --with <file>      Add another computer's export. Use it once for each computer
+  --name <name>      Your name or your team's, shown like "One Sam, 1,204 agents"
+  --with <file>      Add another computer's export. Repeat it for each computer
   --from <date>      Leave out agents that started before this day, like 2026-10-01
   --to <date>        Leave out agents that started after this day
-  --json             Print the map, which has no names in it but the one you give, and stop
+  --json             Print the map's data instead of drawing it. The only name in it is
+                     one you give with --name
   --no-open          Don't open anything in a browser
   --yes              Publish without asking first
-  --home-page        Let the home page show your map to visitors when you publish it
+  --home-page        When you publish, let the home page show your map too
   --version, --help
 
-It reads what Claude Code, Codex, Antigravity, and T3 Code keep on this computer.
-Nothing leaves your computer until you publish. A published map has no prompts,
+It reads what Claude Code, Codex, Antigravity, and T3 Code saved on this computer.
+Nothing leaves your computer unless you publish. A published map has no prompts,
 replies, titles, project names, or folder names: https://github.com/attunehq/swarms#privacy
 `;
 
@@ -125,19 +126,19 @@ function keepingTip(): string | null {
   } catch {
     return null;
   }
-  return `Claude Code deletes sessions after 30 days. To keep them for a bigger map later, add "cleanupPeriodDays": 3650 to ${file}`;
+  return `Claude Code deletes sessions after 30 days. To keep them longer, add "cleanupPeriodDays": 3650 to ${file}`;
 }
 
 function summary(map: SwarmMap, counted: Count): string {
   const f = facts(map);
-  const messages = f.messages > 0 ? `You sent them ${plural(f.messages, "message")}${spoke(f) ? `, and ${spoke(f)}` : ""}.` : "";
+  const messages = f.messages > 0 ? `You sent them ${plural(f.messages, "message")}.${spoke(f) ? ` You ${spoke(f)}.` : ""}` : "";
   const out = [...counted.leftOut.values()].reduce((a, b) => a + b, 0);
   return `${plural(f.agents, "agent")}: ${makeup(f)}. ${messages}${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
 }
 
 function teamSummary(map: SwarmMap): string {
   const f = facts(map);
-  const messages = f.messages > 0 ? ` Together they sent them ${plural(f.messages, "message")}${spoke(f) ? `, and ${spoke(f)}` : ""}.` : "";
+  const messages = f.messages > 0 ? ` The team sent them ${plural(f.messages, "message")}.${spoke(f) ? ` It ${spoke(f)}.` : ""}` : "";
   return `${who(map)}, ${plural(f.agents, "agent")}: ${makeup(f)}.${messages}`;
 }
 
@@ -177,14 +178,14 @@ async function send(map: SwarmMap, values: Values): Promise<void> {
   parseMap(map); // The site makes the same check, so failing it here is a bug to report.
   let home = values["home-page"];
   if (showable(map)) {
-    if (!home && !values.yes) home = /^y(es)?$/i.test(await ask(`Can the home page of ${SITE.replace("https://", "")} show it too? It picks a map at random for each visitor. [y/N] `));
+    if (!home && !values.yes) home = /^y(es)?$/i.test(await ask(`Can the home page of ${SITE.replace("https://", "")} show it too? Each visitor sees one map, picked at random. [y/N] `));
   } else if (home) {
-    say("The home page only shows maps with 500 agents or more and some messages, so it won't show this one.");
+    say("The home page only shows maps with at least 500 agents and some messages, so it won't show this one.");
     home = false;
   }
   if (process.stderr.isTTY) process.stderr.write("Publishing…");
   const url = await publish(map, home).finally(() => process.stderr.isTTY && process.stderr.write("\r\x1b[K"));
-  say(home ? "Published. Visitors to the home page may see it within the hour, and so can anyone with this link:" : "Published. Anyone with this link can see it:");
+  say(home ? "Published. It can appear on the home page within the hour, and anyone with this link can see it now:" : "Published. Anyone with this link can see it:");
   process.stdout.write(`${url}\n`);
   say(`To take it down: npx agent-swarms delete ${url}`);
   // The page greets the person who made it. The link above is the one to share.
@@ -199,14 +200,14 @@ function show(map: SwarmMap, names: Names | null, redo: string | null, values: V
   const template = readFileSync(new URL(import.meta.url.endsWith(".ts") ? "../dist/page.html" : "./page.html", import.meta.url), "utf8");
   const data = JSON.stringify({ map, names, layout: layOut(map), redo }).replaceAll("<", "\\u003c");
   writePrivate(file, template.replace("/*DATA*/", () => data));
-  say(`${map.whole?.team ? "The" : "Your"} map is at ${file}`);
+  say(`Saved ${map.whole?.team ? "the" : "your"} map to ${file}`);
   if (!values["no-open"]) open(file);
 }
 
 async function offer(map: SwarmMap, values: Values): Promise<void> {
   if (!values.yes) {
-    say(`\nPublishing puts the dots, lines, and colors at ${SITE.replace("https://", "")}, where anyone with the link can see them.`);
-    say(map.whole?.team ? "It says how many people there are and how much each circle's people did, but not who they are." : "No prompts, titles, project names, or folder names are uploaded.");
+    say(`\nPublishing uploads the map to ${SITE.replace("https://", "")}, where anyone with the link can see it.`);
+    say(map.whole?.team ? "It shows how many people there are and how many agents and messages each one had, without anyone's name." : "No prompts, titles, project names, or folder names are uploaded.");
     if (!/^y(es)?$/i.test(await ask("Publish it? [y/N] "))) return say("Not published.");
   }
   await send(map, values);
@@ -214,7 +215,7 @@ async function offer(map: SwarmMap, values: Values): Promise<void> {
 
 async function drawTeam(paths: string[], values: Values): Promise<void> {
   if (paths.length === 0) throw new Problem("Which files? Put everyone's in a folder and run npx agent-swarms team <folder>.\nEach person makes theirs with: npx agent-swarms --json > sam.json");
-  for (const key of ["from", "to"] as const) if (values[key] !== undefined) throw new Problem(`--${key} doesn't work here. Each person can use it when they make their own file.`);
+  for (const key of ["from", "to"] as const) if (values[key] !== undefined) throw new Problem(`--${key} doesn't work here. Each person can use it when they make their file.`);
   if (values.with.length > 0) throw new Problem("--with adds your own computers. For more people, add their files to the folder.");
   await pickName(values.name, false);
   let shown = -1;
@@ -263,7 +264,7 @@ async function main(): Promise<void> {
   const days = range(values);
   const others = values.with.map(readExport);
   await pickName(values.name, false); // Says what is wrong with a name before the slow part.
-  if (command === "publish" && !values.yes && !values.json && !interactive) throw new Problem("Publishing makes the map public. Once the person whose agents these are agrees, run this again with --yes.");
+  if (command === "publish" && !values.yes && !values.json && !interactive) throw new Problem("Publishing uploads the map, and anyone with the link can see it. If the person who ran these agents agrees to that, run this again with --yes.");
   const mine = await readThisComputer();
   const records = [mine, ...others.filter((r) => r.id !== mine.id)];
   if (new Set(records.map((r) => r.id)).size < records.length) throw new Problem("Two of those exports are from the same computer. Use only its newest one.");
@@ -271,7 +272,7 @@ async function main(): Promise<void> {
   if (counted.agents.size === 0) throw new Problem("There are no agents to draw yet. Run a few and come back.");
 
   const ran = [...counted.agents.values()].map((a) => day(a.t)).sort();
-  if (!ran.some((d) => d >= days.from && d <= days.to)) throw new Problem(`No agents started in that range. Yours run from ${ran[0]} to ${ran.at(-1)}.`);
+  if (!ran.some((d) => d >= days.from && d <= days.to)) throw new Problem(`No agents started in that range. Yours started between ${ran[0]} and ${ran.at(-1)}.`);
 
   // Asked before drawing, so the page and its picture have the name whether or not it's published.
   const { map: all, names: every } = toMap(counted, days, await pickName(values.name, interactive && !values.yes && !values.json));

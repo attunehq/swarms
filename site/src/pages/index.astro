@@ -7,7 +7,7 @@ const f = facts(example.map);
 const PROMPT = "Run `npx -y agent-swarms --no-open` to draw a map of every coding agent I’ve run on this computer. Tell me where it saved the page and what it found. Don’t publish it unless I say so.";
 Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000");
 ---
-<Base title="Swarms: every coding agent you’ve run, on one map" description="One command turns what Claude Code, Codex, and Antigravity saved on your computer into a map you can explore and share." image="/card.jpg" imageAlt="A map of thousands of coding agents, each one a dot, in clusters around the agents that started them." path="/">
+<Base title="Swarms: every coding agent you’ve run, on one map" description="One command maps every agent you’ve run with Claude Code, Codex, and Antigravity. Nothing is uploaded unless you publish." image="/card.jpg" imageAlt="A map of thousands of coding agents, each one a dot, in clusters around the agents that started them." path="/">
   <script slot="head" is:inline>
     // A map at random, asked for before anything else loads.
     window.example = fetch("/example.json?pick=" + Math.floor(Math.random() * 24));
@@ -15,12 +15,12 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
   <main>
     <div class="hero">
       <h1>Every coding agent you’ve run, on one map</h1>
-      <p class="lead">An agent starts other agents, and those start more. Swarms finds them all in what Claude Code, Codex, and Antigravity saved on your computer, and draws a dot for each one.</p>
+      <p class="lead">Agents start other agents, and those start more. Swarms finds them all in your Claude Code, Codex, and Antigravity history and draws each one as a dot.</p>
       <p class="trust small">Nothing is uploaded unless you publish. Needs Node 22.15 or newer. <a href="https://github.com/attunehq/swarms">Read the source</a></p>
       <canvas id="hero" aria-hidden="true"></canvas>
       <div class="bar"><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
       <div class="caption small">
-        <p><span id="intro">This one is real:</span><br /><a id="whose" href={`/${EXAMPLE_ID}`}>{headline(example.map, f)}</a></p>
+        <p><span id="intro">A real map:</span><br /><a id="whose" href={`/${EXAMPLE_ID}`}>{headline(example.map, f)}</a></p>
         <p class="key">{MODELS.map((name, m) => <span data-model={m}><i style={`background: var(--${name.toLowerCase()})`} />{name}</span>)}<span><i class="line" />Messages you sent</span></p>
       </div>
     </div>
@@ -29,52 +29,55 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
       <section class="split">
         <div>
           <h2>Look first, then share</h2>
-          <p>The map opens as a page on your own computer. Zoom in, light up a week, see which agents started swarms and which worked alone.</p>
-          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and you can take it down any time from the computer that published it. Only people with the link see it, unless you say this page can show it too.</p>
+          <p>The map is a page saved on your computer. Zoom in, highlight a week, and see which agents started swarms and which worked alone.</p>
+          <p>Publish it to get a link. Post that on X, Bluesky, LinkedIn, or Slack, and it shows a picture of your map. Only people with the link can see the map, unless you let this page show it too. You can delete it any time from the computer you published it on.</p>
         </div>
         <img src="/card.jpg?example" alt={`The picture a shared link shows: ${headline(example.map, f)}, beside the map.`} width="2400" height="1260" loading="lazy" />
       </section>
 
       <section>
         <h2>What a published map says about you</h2>
-        <p>It’s the shape of your swarms and nothing they were about.</p>
+        <p>It shows the shape of your swarms, not what they worked on.</p>
         <div class="two">
           <div>
-            <h3>In it</h3>
+            <h3>Included</h3>
             <ul>
-              <li>A dot for each agent: Claude, Codex, Gemini, or other</li>
-              <li>Which dot started which, and the week it started</li>
-              <li>Which dots worked on the same project, by number</li>
-              <li>Which dots were one automation’s separate runs</li>
-              <li>How many messages you sent each one, and which ones messaged each other across swarms</li>
-              <li>Which computer each ran on, by number, and whether that’s a Mac, Windows, or Linux</li>
-              <li>A name, if you give one</li>
-              <li>For a team, how many people there are and how many messages each circle’s people sent</li>
+              <li>Each agent, and whether its model was Claude, Codex, Gemini, or something else</li>
+              <li>Which agent started which, and in what week</li>
+              <li>Which agents worked on the same project, but not which project</li>
+              <li>Which agents were separate runs of one automation</li>
+              <li>How many messages you sent each agent</li>
+              <li>Which agents in different swarms messaged each other, and how many times</li>
+              <li>Which computer each agent ran on, as a number, and whether it’s a Mac, a Windows PC, or Linux</li>
+              <li>Which weeks are missing sessions that had been deleted</li>
+              <li>The name you typed, if any</li>
+              <li>For a team, how many people there are, and how many of them had sessions deleted</li>
+              <li>For a team, how many messages each person sent, or each group of people if there are more than 60</li>
             </ul>
           </div>
           <div>
-            <h3>Never in it</h3>
+            <h3>Never included</h3>
             <ul>
               <li>Prompts, replies, or code</li>
-              <li>Titles of sessions or threads</li>
+              <li>Session or thread titles</li>
               <li>Names of projects, folders, or computers</li>
-              <li>Dates or times more exact than the week</li>
-              <li>Accounts or email addresses</li>
+              <li>Dates or times more precise than the week</li>
+              <li>Account names or email addresses</li>
             </ul>
           </div>
         </div>
-        <p>Run <code>npx agent-swarms --json</code> to read it all before you publish. Past 25,000 agents, a map holds a sample of them and the totals.</p>
+        <p>To check your map’s data before you publish it, run <code>npx agent-swarms --json</code>. With more than 25,000 agents, a published map has a sample of them plus the totals.</p>
       </section>
 
       <section class="split">
         <div>
           <h2>What it reads</h2>
-          <p>Claude Code, Codex, Antigravity, and T3 Code, on macOS, Windows, and Linux. It changes none of their files, and takes a few seconds.</p>
-          <p>Claude Code deletes sessions after 30 days. Set <code>cleanupPeriodDays</code> in its settings to keep them, and your next map will be bigger.</p>
+          <p>Sessions from Claude Code, Codex, Antigravity, and T3 Code, on macOS, Windows, or Linux. It takes a few seconds and never changes their files.</p>
+          <p>Claude Code deletes sessions after 30 days by default. To keep them longer, raise <code>cleanupPeriodDays</code> in its settings.</p>
         </div>
         <div>
           <h2>Have more than one computer?</h2>
-          <p>Export from the others, then draw them all together.</p>
+          <p>Export from the others, then combine them into one map.</p>
           <pre><code>npx agent-swarms export laptop.json
 npx agent-swarms --with laptop.json</code></pre>
         </div>
@@ -83,17 +86,17 @@ npx agent-swarms --with laptop.json</code></pre>
       <section class="split">
         <div>
           <h2>Draw your whole team</h2>
-          <p>Each person makes a file with no names in it. Put everyone’s in a folder, and one command draws them together, whether that’s three people or a few thousand.</p>
+          <p>Each person makes a file with no names in it. Put the files in a folder and draw them as one map. It works for three people or a few thousand.</p>
           <pre><code>npx agent-swarms --json &gt; sam.json
 npx agent-swarms team ./everyone</code></pre>
-          <p class="after">Every person is a circle of swarms, and nobody is named. The map stays on your computer unless you publish it. The one shown here is made up.</p>
+          <p class="after">Each person is a circle of swarms, and nobody is named. With more than 60 people, some share a circle. The map stays on your computer unless you publish it. The team pictured here is made up.</p>
         </div>
         <img src="/team.jpg" alt="A made-up team’s map: eight circles of swarms, one for each person, with pink lines running to each circle from its own part of the bar." width="1600" height="840" loading="lazy" />
       </section>
 
       <section>
         <h2>Or have an agent do it</h2>
-        <p>It’ll count itself.</p>
+        <p>It’ll be on the map too.</p>
         <blockquote>{PROMPT}</blockquote>
         <button class="button" type="button" data-copy={PROMPT}>Copy prompt</button>
       </section>

@@ -18,7 +18,7 @@ export const GET: APIRoute = async () => {
   // Nobody has checked a stranger's name, so the home page doesn't repeat it.
   const shown = found ? { ...map, name: "" } : map;
   const each = map.whole?.each ?? 1;
-  const body = { id: found?.id ?? EXAMPLE_ID, intro: found ? "Someone published this one:" : "This one is real:", title: headline(shown) + (each > 1 ? `, about ${large(each)} to a dot` : ""), map: shown, layout };
+  const body = { id: found?.id ?? EXAMPLE_ID, intro: found ? "A map someone published:" : "A real map:", title: headline(shown) + (each > 1 ? `, about ${large(each)} to a dot` : ""), map: shown, layout };
   return new Response(new Uint8Array(gzipSync(JSON.stringify(body))), {
     headers: { "content-type": "application/json", "content-encoding": "gzip", "cache-control": "public, max-age=0, must-revalidate", "vercel-cdn-cache-control": "public, max-age=3600", "vercel-cache-tag": tag(body.id) },
   });

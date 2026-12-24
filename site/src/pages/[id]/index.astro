@@ -11,12 +11,12 @@ for (const [name, value] of Object.entries(kept(id))) Astro.response.headers.set
 const f = facts(map);
 const title = headline(map, f);
 const url = new URL(`/${id}`, Astro.site).href;
-const about = f.swarms > 0 ? `${title}, in ${plural(f.swarms, "swarm")}` : title;
+const about = f.swarms > 0 ? `“${title}”, with ${plural(f.swarms, "swarm")}` : `“${title}”`;
 const said = sentence(spoke(f));
 const isTeam = Boolean(map.whole?.team);
 const dot = (map.whole?.each ?? 1) > 1 ? `Each dot is about ${large(map.whole!.each)} agents.` : "Each dot is an agent.";
 ---
-<Base title={title} description={`${said} ${lead(map, f)}`.trim()} image={`/${id}/card.jpg`} imageAlt={`A map of ${about}. ${dot}`} path={`/${id}`} unlisted>
+<Base title={title} description={`${said} ${lead(map, f)}`.trim()} image={`/${id}/card.jpg`} imageAlt={`A map titled ${about}. ${dot}`} path={`/${id}`} unlisted>
   <link slot="head" rel="preload" href={`/${id}/data.json`} as="fetch" crossorigin="anonymous" />
   <header class="wrap top">
     <p id="live" class="live" hidden><strong>{isTeam ? "Your team’s map is live." : "Your map is live."}</strong> Anyone with the link can see it.</p>
@@ -42,15 +42,15 @@ const dot = (map.whole?.each ?? 1) > 1 ? `Each dot is about ${large(map.whole!.e
   </header>
   <main class="wrap">
     <div id="map" data-src={`/${id}/data.json`}><p class="loading dim">Drawing {plural(f.agents, "agent")}…</p></div>
-    <noscript><img src={`/${id}/poster.jpg`} alt={`A map of ${about}`} width="100%" /></noscript>
+    <noscript><img src={`/${id}/poster.jpg`} alt={`A map titled ${about}`} width="100%" /></noscript>
     <section class="yours maker">
       <h2>Take it down</h2>
-      <p>Run this any time on the computer you published it from.</p>
+      <p>Run this any time on the computer you published it on.</p>
       <div class="command"><code>npx agent-swarms delete {url}</code><button type="button" data-copy={`npx agent-swarms delete ${url}`}>Copy</button></div>
     </section>
     <section class="yours visitor">
       <h2>Make your own</h2>
-      <p>One command reads what Claude Code, Codex, and Antigravity saved on your computer and draws it. Nothing is uploaded unless you publish.</p>
+      <p>One command maps every agent you’ve run with Claude Code, Codex, and Antigravity. Nothing is uploaded unless you publish.</p>
       <div class="command"><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
       <p><a href="/">How it works</a></p>
     </section>
