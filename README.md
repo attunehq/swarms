@@ -6,7 +6,7 @@ See every coding agent you've run, on one map.
 npx agent-swarms
 ```
 
-[![A map of 18,100 agents: a dot for each one, in clusters around the agents that started them](docs/map.jpg)](https://swarms.attune.inc)
+[![A map of 18,100 agents: a dot for each one, in clusters around the agents that started them](docs/map.jpg)](https://swarms.attune.inc/k6PZ8UdcC6da)
 
 An agent starts other agents, and those start more. Swarms finds them all in what your tools already
 saved on your computer, and draws a dot for each one. Every cluster is a swarm: one agent and
