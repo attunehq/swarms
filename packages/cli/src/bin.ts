@@ -140,7 +140,7 @@ async function pickName(given: string | undefined, askFor: boolean): Promise<str
   if (!askFor) return "";
   const last = lastName();
   for (;;) {
-    const answer = await ask(last ? `Name to show on it [${last}], or - for none: ` : "Name to show on it, or Enter for none: ");
+    const answer = await ask(last ? `Name to show on your map [${last}], or - for none: ` : "Name to show on your map, or Enter for none: ");
     const name = answer === "-" ? "" : answer || last;
     const problem = nameProblem(name);
     if (!problem) return name;
@@ -197,13 +197,13 @@ async function main(): Promise<void> {
   const records = [mine, ...others.filter((r) => r.id !== mine.id)];
   if (new Set(records.map((r) => r.id)).size < records.length) throw new Problem("Two of those exports are from the same computer. Use only its newest one.");
   const counted = count(records);
-  const make = (name: string) => toMap(counted, days, name);
   if (counted.agents.size === 0) throw new Problem("There are no agents to draw yet. Run a few and come back.");
 
   const ran = [...counted.agents.values()].map((a) => day(a.t)).sort();
   if (!ran.some((d) => d >= days.from && d <= days.to)) throw new Problem(`No agents started in that range. Yours run from ${ran[0]} to ${ran.at(-1)}.`);
 
-  const { map, names } = make(await pickName(values.name, false));
+  // Asked before drawing, so the page and its picture have the name whether or not it's published.
+  const { map, names } = toMap(counted, days, await pickName(values.name, interactive && !values.yes && !values.json));
   if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
   say(summary(map, counted));
 
@@ -218,6 +218,7 @@ async function main(): Promise<void> {
     if (!values["no-open"]) open(file);
     const tip = keepingTip();
     if (tip) say(`\n${tip}`);
+    if (!interactive && !map.name) say('\nTo put a name on it, add --name "Sam".');
     if (!interactive && !values.yes) return say("\nTo get a link you can share: npx agent-swarms publish");
   }
   if (!values.yes) {
@@ -225,7 +226,7 @@ async function main(): Promise<void> {
     say("No prompts, titles, project names, or folder names are uploaded.");
     if (!/^y(es)?$/i.test(await ask("Publish it? [y/N] "))) return say("Not published.");
   }
-  await send(make(await pickName(values.name, !values.yes)).map, values);
+  await send(map, values);
 }
 
 if (!isWorker) {
