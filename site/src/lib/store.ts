@@ -35,15 +35,16 @@ const blob: Files = {
     }
   },
 };
-const folder = new URL(`file://${process.cwd()}/.maps/`);
+/** Looked up each time, so that a test can go to a folder of its own. */
+const here = (name: string) => new URL(name, `file://${process.cwd()}/.maps/`);
 const local: Files = {
-  read: (name) => readFile(new URL(name, folder)).catch(() => null),
+  read: (name) => readFile(here(name)).catch(() => null),
   async write(name, body) {
-    await mkdir(new URL(".", new URL(name, folder)), { recursive: true });
-    await writeFile(new URL(name, folder), body);
+    await mkdir(new URL(".", here(name)), { recursive: true });
+    await writeFile(here(name), body);
   },
-  remove: (name) => rm(new URL(name, folder), { force: true }),
-  names: (inside) => readdir(new URL(`${inside}/`, folder)).catch(() => []),
+  remove: (name) => rm(here(name), { force: true }),
+  names: (inside) => readdir(here(`${inside}/`)).catch(() => []),
 };
 const files = () => (process.env.BLOB_STORE_ID ? blob : local);
 const file = (id: string) => `maps/${id}.json.gz`;
