@@ -48,17 +48,18 @@ export function layOut(map: SwarmMap): Layout {
   }
 
   // Projects settle first, the biggest in the middle. Then swarms settle around their project.
+  const isTeam = Boolean(map.whole?.team);
   const perProject = new Map<number, { agents: number; area: number }>();
   for (const s of swarms) {
     const was = perProject.get(s.project) ?? { agents: 0, area: 0 };
-    perProject.set(s.project, { agents: was.agents + s.n, area: was.area + s.r ** 2 });
+    perProject.set(s.project, { agents: was.agents + s.n, area: was.area + (isTeam ? Math.max(s.r ** 2, (s.r + 0.7) ** 2 * 0.95) : s.r ** 2) });
   }
   const homes = [...perProject].sort((a, b) => b[1].agents - a[1].agents || a[0] - b[0]).map(([p, { area }], i) => {
     const out = i ? 150 + 88 * Math.sqrt(i) : 0;
     return { p, r: Math.sqrt(area * 1.42), x: Math.cos(i * 2.4) * out, y: Math.sin(i * 2.4) * out };
   });
   // A team's circles stand apart, so that each can be told from its neighbors.
-  const apart = map.whole?.team ? 13 : 3;
+  const apart = isTeam ? 13 : 3;
   forceSimulation(homes)
     .force("collide", forceCollide<(typeof homes)[number]>((h) => h.r + apart).iterations(4))
     .force("x", forceX(0).strength(0.06))
@@ -69,7 +70,7 @@ export function layOut(map: SwarmMap): Layout {
 
   swarms.sort((a, b) => b.n - a.n || a.center - b.center);
   if (swarms.length > CROWD) pack(swarms, home);
-  else settle(swarms, home, pulled(swarms, center, map.links), map.whole?.team ? 0.14 : 0.05);
+  else settle(swarms, home, pulled(swarms, center, map.links), isTeam ? 0.14 : 0.05);
 
   const round = (n: number) => Math.round(n * 10) / 10;
   const swarmOf = new Map(swarms.map((s) => [s.center, s]));

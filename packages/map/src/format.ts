@@ -78,8 +78,10 @@ export const BANDS: [from: number, to: number, label: string][] = [
 
 export const LIMITS = { name: 32, agents: 100_000, projects: 2000, links: 50_000, weeks: 520, computers: 100, messages: 1_000_000 };
 export type Limits = typeof LIMITS;
-/** The most of anything a map can stand for. */
-const COUNT = 1e12;
+/** The most of anything a map can stand for: a company of thousands, with millions of agents each. */
+const COUNT = 1e10;
+/** The fewest dots that a map of too many agents is thinned to. */
+const SAMPLE = 5000;
 
 /** Why a name can't go on a public page, or null if it can. */
 export function nameProblem(name: string): string | null {
@@ -173,11 +175,15 @@ export function parseMap(input: unknown, limits: Limits = LIMITS): SwarmMap {
       return { swarms: int(band.swarms, 0, COUNT, "swarms"), agents: counts(band.agents, "a band") };
     }),
   };
+  // The dots have to be about as many as the totals say, so one dot can't pass for a billion agents.
+  const expected = all / whole.each;
+  if (whole.each === 1 ? total !== all : total < SAMPLE || Math.abs(total - expected) > expected / 2 + limits.computers) fail("there are too few or too many dots for that many agents");
+  if (whole.bands.some((b, i) => sum(b.agents) < b.swarms * BANDS[i]![0] || (sum(b.agents) > 0 && sum(b.agents) > b.swarms * BANDS[i]![1]))) fail("the swarms don't fit their sizes");
   if (whole.weekly.length !== weeks || whole.bands.length !== BANDS.length) fail("the totals are cut short");
   if (sum(whole.weekly.map(sum)) !== all || sum(whole.bands.map((b) => sum(b.agents))) !== all) fail("the totals don't agree");
   if (big.team !== undefined) {
     const team = object(big.team, "team");
-    const people = int(team.people, 1, COUNT, "people");
+    const people = int(team.people, 1, all, "people");
     const circles = list(team.circles, limits.projects, "circles").map((value) => {
       const circle = object(value, "a circle");
       return { people: int(circle.people, 1, people, "people"), messages: int(circle.messages, 0, messages, "messages") };

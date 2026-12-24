@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { centers, combine, DARK, DOTS, facts, headline, InvalidMap, layOut, lead, legend, LIMITS, parseMap, post, scene, thin, who, type SwarmMap } from "../src/index.ts";
-import { busy, sample } from "./sample.ts";
+import { alone, busy, sample } from "./sample.ts";
 
 const together = (maps: SwarmMap[], name = "") => combine(maps.length, (i) => maps[i]!, name);
 const add = (maps: SwarmMap[], of: (f: ReturnType<typeof facts>) => number) => maps.reduce((n, map) => n + of(facts(map)), 0);
@@ -37,7 +37,7 @@ describe("a small team", () => {
     assert.equal(who(map), "Acme: 3 people");
     assert.equal(headline(map), "Acme: 3 people, 496 agents");
     assert.match(post(map), /^We’ve run 496 coding agents and never spoke to \d\d% of them\. Here they are on one map\.$/);
-    assert.match(lead(map), / Each circle is one person’s\. 1 of them had older sessions that were already deleted\.$/);
+    assert.match(lead(map), / Each circle stands for 1 person\. Much of what ran before October 12 is missing\. 1 of the 3 people had older sessions that were already deleted\.$/);
   });
   test("is one the site takes, unchanged", () => assert.deepEqual(parseMap(JSON.parse(JSON.stringify(map))), map));
   test("sends each person's messages out of their own tooth", () => {
@@ -69,11 +69,42 @@ describe("a company", () => {
   });
   test("shares 60 circles, and says so", () => {
     assert.equal(map.whole!.team!.circles.length, 60);
-    assert.deepEqual(legend(map), [["Each dot", `~${map.whole!.each} agents`], ["Each circle", "~5 people"]]);
+    assert.deepEqual(legend(map), [["Each dot", `~${map.whole!.each} agents`], ["Each circle", "3 to 12 people"]]);
     assert.equal(who(map), "300 people");
   });
   test("is one the site takes, unchanged", () => assert.deepEqual(parseMap(JSON.parse(JSON.stringify(map))), map));
   test("is the same every time", () => assert.deepEqual(together(maps), map));
+});
+
+test("a lopsided team keeps a circle for everyone, and a line to everyone who opened agents", () => {
+  // Everyone else only messaged agents they opened themselves, in some of their swarms.
+  const some = (map: SwarmMap) => ({ ...map, agents: { ...map.agents, messages: map.agents.parent.map((p, i) => (p < 0 && i > 0 ? 2 : 0)) } });
+  const maps = [busy(200_000), ...Array.from({ length: 59 }, (_, i) => some(busy(3 + (i % 9), { seed: i + 2 })))];
+  const map = together(maps);
+  assert.equal(map.whole!.team!.circles.length, 60);
+  map.whole!.team!.circles.forEach(({ messages }, c) => {
+    const dots = map.agents.project.flatMap((p, i) => (p === c ? [i] : []));
+    assert.ok(dots.length > 0);
+    assert.equal(dots.some((i) => map.agents.messages[i]! > 0), messages > 0, `circle ${c}`);
+  });
+  assert.deepEqual(parseMap(map), map);
+});
+
+test("weeks count as missing when they are for a good part of the team", () => {
+  const [long, short] = [busy(200, { seed: 2, weeks: 30, start: "2026-05-04" }), { ...busy(200, { seed: 3, weeks: 5, start: "2026-10-26" }), partialBefore: 1 }];
+  assert.equal(together([long, ...Array.from({ length: 7 }, () => short)]).partialBefore, 26);
+  assert.equal(together([short, ...Array.from({ length: 7 }, () => long)]).partialBefore, 0);
+});
+
+test("a team's circles never touch, even when its agents worked alone", { timeout: 60_000 }, () => {
+  const map = together(Array.from({ length: 8 }, (_, i) => alone(1250 + i)));
+  const { x, y } = layOut(map);
+  const circles = map.whole!.team!.circles.map((_, c) => {
+    const dots = map.agents.project.flatMap((p, i) => (p === c ? [i] : []));
+    const [cx, cy] = [x, y].map((at) => dots.reduce((n, i) => n + at[i]!, 0) / dots.length) as [number, number];
+    return { cx, cy, r: Math.max(...dots.map((i) => Math.hypot(x[i]! - cx, y[i]! - cy))) };
+  });
+  circles.forEach((a, i) => circles.slice(i + 1).forEach((b) => assert.ok(Math.hypot(a.cx - b.cx, a.cy - b.cy) > a.r + b.r)));
 });
 
 describe("one person with too many agents", () => {
@@ -117,6 +148,9 @@ describe("a combined map from a stranger", () => {
     ["fewer agents than dots", whole({ agents: 3 })],
     ["totals that don't agree", whole({ agents: 57 })],
     ["more messaged than there are", whole({ messaged: 57 })],
+    ["a dot that passes for a billion agents", whole({ each: 1e9, agents: 56e9 })],
+    ["totals that don't fit the dots", whole({ each: 10 })],
+    ["more swarms than their agents could make", whole({ bands: good.whole!.bands.map((b) => ({ ...b, swarms: b.swarms * 100 })) })],
     ["no weeks", whole({ weekly: [] })],
     ["text for a total", whole({ biggest: "many" })],
     ["circles that don't add up", team({ people: 3 })],

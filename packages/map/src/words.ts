@@ -99,14 +99,19 @@ export function post(map: SwarmMap, f = facts(map)): string {
   return `${map.whole?.team ? "We" : "I"}’ve run ${agentsOf(f.agents, "coding agent")}${said ? ` and ${said}` : ""}. Here ${f.agents === 1 ? "it is" : map.whole ? "they are" : "they all are"} on one map.`;
 }
 
+/** How many people each circle of a team stands for: "1 person", or "1 to 30 people". */
+function sharing({ circles }: NonNullable<Whole["team"]>): string {
+  const [least, most] = [Math.min(...circles.map((c) => c.people)), Math.max(...circles.map((c) => c.people))];
+  return least === most ? plural(most, "person", "people") : `${number(least)} to ${number(most)} people`;
+}
+
 /** What a dot and a circle are, on a map where they aren't simply an agent and its swarm. */
 export function legend(map: SwarmMap): [label: string, value: string][] {
   if (!map.whole) return [];
   const { each, team } = map.whole;
-  const shared = team && team.people > team.circles.length;
   return [
     ["Each dot", each === 1 ? "1 agent" : `~${large(each)} agents`],
-    ...(team ? [["Each circle", shared ? `~${number(team.people / team.circles.length)} people` : "1 person"] as [string, string]] : []),
+    ...(team ? [["Each circle", sharing(team)] as [string, string]] : []),
   ];
 }
 
@@ -133,16 +138,15 @@ export function lead(map: SwarmMap, f = facts(map)): string {
   const { whole } = map;
   const words = ["", "one computer", "two computers", "three computers", "four computers", "five computers"][f.computers] ?? `${number(f.computers)} computers`;
   const since = map.weeks === 1 ? `the week of ${date(weekStart(map, 0))}` : `${map.weeks} weeks`;
-  const dots = whole && whole.each > 1 ? `Each dot stands for about ${large(whole.each)} agents` : "";
-  const people = whole?.team && (whole.team.people > whole.team.circles.length ? `each circle for about ${number(whole.team.people / whole.team.circles.length)} people` : "each circle is one person’s");
-  const drawn = [dots, dots || !people ? people : `E${people.slice(1)}`].filter(Boolean).join(", and ");
+  const stand = [whole && whole.each > 1 && `ach dot stands for about ${large(whole.each)} agents`, whole?.team && `ach circle ${whole.each > 1 ? "" : "stands "}for ${sharing(whole.team)}`].filter(Boolean);
+  const drawn = stand.length > 0 ? `E${stand.join(", and e")}` : "";
   const { people: everyone, incomplete } = whole?.team ?? { people: 0, incomplete: 0 };
   return (
     `Every coding agent still on record from ${since} on ${words}: ${makeup(f)}.` +
     (f.swarms > 0 ? " A swarm is an agent and everything it started." : "") +
     (drawn ? ` ${drawn}.` : "") +
     (map.partialBefore > 0 ? ` Much of what ran before ${date(weekStart(map, map.partialBefore), { month: "long", day: "numeric" })} is missing.` : "") +
-    (incomplete > 0 ? ` ${incomplete === everyone ? "Everyone" : `${number(incomplete)} of them`} had older sessions that were already deleted.` : "")
+    (incomplete > 0 ? ` ${incomplete === everyone ? "Everyone" : `${number(incomplete)} of the ${plural(everyone, "person", "people")}`} had older sessions that were already deleted.` : "")
   );
 }
 

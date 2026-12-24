@@ -2,12 +2,15 @@
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { combine, InvalidMap, parseMap, PERSON, type SwarmMap } from "@swarms/map";
+import { combine, DAY, InvalidMap, LIMITS, parseMap, PERSON, plural, type SwarmMap } from "@swarms/map";
 
 /** A file or folder that can't be used, with what to do about it. */
 export class TeamProblem extends Error {}
 
-export type Team = { map: SwarmMap; /** Files that were left out, and why. */ skipped: string[] };
+export type Team = { map: SwarmMap; /** Files that were left out or look odd, and why. */ notes: string[] };
+
+/** With fewer agents than this, two people's files can be the same by chance. */
+const TELLING = 20;
 
 const cause = (error: unknown) => (error as NodeJS.ErrnoException).code ?? (error as Error).message;
 
@@ -57,7 +60,9 @@ function person(file: string): SwarmMap | null {
 }
 
 export function team(paths: string[], name: string, progress: (fraction: number) => void = () => {}): Team {
-  const skipped: string[] = [];
+  const notes: string[] = [];
+  let alike = 0;
+  const spans: { file: string; from: number; to: number }[] = [];
   const seen = new Map<string, string>();
   const files: string[] = [];
   const all = filesIn(paths);
@@ -70,21 +75,36 @@ export function team(paths: string[], name: string, progress: (fraction: number)
   for (const file of all) {
     const map = read(file);
     if (!map) {
-      skipped.push(`${file} is empty, so it was left out.`);
+      notes.push(`${file} is empty, so it was left out.`);
       continue;
     }
     // The same agents under two names, such as "sam.json" and "sam (1).json".
     const hash = createHash("sha256").update(JSON.stringify({ ...map, name: "" })).digest("hex");
     const twin = seen.get(hash);
-    if (twin) {
-      skipped.push(`${file} is the same as ${twin}, so it was counted once.`);
+    if (twin && map.agents.parent.length < TELLING) alike++;
+    else if (twin) {
+      notes.push(`${file} is the same as ${twin}, so it was counted once.`);
       continue;
     }
     seen.set(hash, file);
+    const from = Date.parse(map.start) / DAY;
+    spans.push({ file, from, to: from + map.weeks * 7 });
     files.push(file);
   }
   if (files.length < 2) throw new TeamProblem(`A team's map needs at least two people's files, and ${files.length === 0 ? "none of these has any agents" : `only ${files[0]} can be used`}.`);
+  if (alike > 0) notes.push(`${plural(alike, "small file")} had the same agents as another. Each was counted as its own person, so check that nobody's is in there twice.`);
+  apart(spans);
   const map = combine(files.length, (i) => read(files[i]!)!, name);
   progress(1);
-  return { map, skipped };
+  return { map, notes };
+}
+
+/** One computer with its clock wrong would stretch the map over decades. */
+function apart(spans: { file: string; from: number; to: number }[]): void {
+  const [first, last] = [spans.reduce((a, b) => (b.from < a.from ? b : a)), spans.reduce((a, b) => (b.to > a.to ? b : a))];
+  if ((last.to - first.from) / 7 <= LIMITS.weeks) return;
+  const middle = spans.map((s) => s.from).sort((a, b) => a - b)[Math.floor(spans.length / 2)]!;
+  const odd = middle - first.from > last.to - middle ? first : last;
+  const day = (at: number) => new Date(at * DAY).toISOString().slice(0, 10);
+  throw new TeamProblem(`${odd.file} covers ${day(odd.from)} to ${day(odd.to - 1)}, which is ${LIMITS.weeks / 52} years or more from someone else's. If a computer's clock was wrong, make it again with --from or --to.`);
 }

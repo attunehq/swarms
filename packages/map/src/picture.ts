@@ -33,28 +33,37 @@ type Story = { lines: Line[]; rest: [label: string, value: string][] };
 
 /** `tall` is for the poster, which has the width for "One Sam, 40 coding agents" in one line. */
 function story(g: Canvas2D, s: Scene, f: Facts, width: number, tall: boolean): Story {
-  const rest = [...legend(s.map), ...highlights(f)];
+  const more = highlights(f);
   const said = sentence(spoke(f)).slice(0, -1);
   const [intro, count] = [who(s.map), `${large(f.agents)} coding ${f.agents === 1 ? "agent" : "agents"}`];
-  const small = tall ? 132 : 82;
+  // A name too long for one line of the wide picture gets several, smaller.
+  g.font = `700 54px ${FONT}`;
+  const long = !tall && g.measureText(`${intro},`).width > width;
+  const small = tall ? 132 : long ? 62 : 82;
+  const broken = (text: string) => {
+    g.font = `700 ${small}px ${FONT}`;
+    return long ? wrap(g, text, width) : [text];
+  };
   if (f.agents >= NUMBER_LEADS) {
     const after = tall ? 100 : 112;
+    const opening = intro ? broken(intro) : [];
     g.font = `700 ${after}px ${FONT}`;
     return {
       lines: [
-        ...(intro ? [{ text: intro, weight: 700, size: small }] : []),
+        ...opening.map((text) => ({ text, weight: 700, size: small })),
         { text: large(f.agents), weight: 800, size: tall ? 252 : 196, gap: 0 },
         { text: "coding agents", weight: 800, size: tall ? 160 : 124, gap: 0 },
         ...wrap(g, said, width).filter(Boolean).map((text, i) => ({ text, weight: 700, size: after, gap: i > 0 ? 0 : tall ? 42 : 56 })),
       ],
-      rest,
+      rest: [...legend(s.map), ...more],
     };
   }
   let hook = said;
-  if (!hook && highlights(f).length > 0 && !s.map.whole) {
-    const [label, value] = rest.shift()!;
+  if (!hook && more.length > 0) {
+    const [label, value] = more.shift()!;
     hook = `${label}: ${value}`;
   }
+  const rest = [...legend(s.map), ...more];
   if (!hook) {
     // Nothing leads, so both lines are as big as the longer one can be.
     const lines = [...(intro ? [`${intro},`] : []), count];
@@ -65,7 +74,7 @@ function story(g: Canvas2D, s: Scene, f: Facts, width: number, tall: boolean): S
   g.font = `700 88px ${FONT}`;
   const together = tall && g.measureText(opening).width <= width;
   const big = tall ? (together ? 252 : 220) : 196;
-  const first = together ? [opening] : [...(intro ? [`${intro},`] : []), count];
+  const first = together ? [opening] : [...(intro ? broken(`${intro},`) : []), count];
   g.font = `800 ${big}px ${FONT}`;
   return {
     lines: [...first.map((text) => ({ text, weight: 700, size: tall && !together ? 100 : small })), ...wrap(g, hook, width).map((text) => ({ text, weight: 800, size: big }))],

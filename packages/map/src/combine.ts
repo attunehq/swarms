@@ -14,7 +14,7 @@ const LINKS = 3000;
 const RING = 6;
 
 /** What one person's own file can hold, which is far more than the site takes. */
-export const PERSON: typeof LIMITS = { ...LIMITS, agents: 10_000_000, links: 10_000_000, projects: 1_000_000, messages: 1e12 };
+export const PERSON: typeof LIMITS = { ...LIMITS, agents: 10_000_000, links: 10_000_000, projects: 1_000_000, messages: 1e9 };
 
 /** A round number of agents for each dot to stand for. */
 function share(agents: number): number {
@@ -68,7 +68,9 @@ function draw(people: number, read: (person: number) => SwarmMap, name: string, 
   const each: { agents: number; messages: number }[] = [];
   const weekly = new Map<number, number[]>();
   const monday = (map: SwarmMap) => Date.parse(`${map.start}T00:00:00Z`) / DAY;
-  let [incomplete, linked, partialBefore] = [0, 0, 0];
+  /** Before this day, some of that person's sessions are missing. Only for people who have one. */
+  const cutoffs: number[] = [];
+  let linked = 0;
   for (let person = 0; person < people; person++) {
     const map = read(person);
     const f = facts(map);
@@ -84,8 +86,7 @@ function draw(people: number, read: (person: number) => SwarmMap, name: string, 
       if (!weekly.has(at)) weekly.set(at, none());
       pour(weekly.get(at)!, week);
     });
-    if (map.partialBefore > 0) incomplete++;
-    partialBefore = map.partialBefore;
+    if (map.partialBefore > 0) cutoffs.push(monday(map) + map.partialBefore * 7);
     linked += map.links.length;
   }
   const mondays = [...weekly.keys()].sort((a, b) => a - b);
@@ -93,8 +94,11 @@ function draw(people: number, read: (person: number) => SwarmMap, name: string, 
   const weeks = (mondays.at(-1)! - first) / 7 + 1;
   whole.weekly = Array.from({ length: weeks }, (_, w) => weekly.get(first + w * 7) ?? none());
   whole.each = share(whole.agents);
+  // A week is missing a lot when it is for a fifth of the people.
+  const cutoff = cutoffs.sort((a, b) => b - a)[Math.ceil(people / 5) - 1];
+  const partialBefore = cutoff === undefined ? 0 : Math.min(weeks - 1, (cutoff - first) / 7);
   const circles = circlesOf(each.map((e) => e.agents));
-  if (isTeam) whole.team = { people, incomplete, circles: circles.map((c) => ({ people: c.length, messages: c.reduce((n, i) => n + each[i]!.messages, 0) })) };
+  if (isTeam) whole.team = { people, incomplete: cutoffs.length, circles: circles.map((c) => ({ people: c.length, messages: c.reduce((n, i) => n + each[i]!.messages, 0) })) };
 
   // Then the swarms, a circle at a time.
   const agents: SwarmMap["agents"] = { parent: [], computer: [], model: [], project: [], week: [], messages: [] };
@@ -129,7 +133,17 @@ function draw(people: number, read: (person: number) => SwarmMap, name: string, 
       return center;
     };
 
-    for (const { swarms, pick, dots } of sample(swarmsOf(maps), whole.each)) {
+    const picks = [...sample(swarmsOf(maps), whole.each)];
+    // Someone who sent messages has a tooth, so at least one of their dots should have a line to it.
+    const sent = ({ person, members }: Swarm, k: number) => maps.get(person)!.agents.messages[members[k]!]! > 0;
+    if (!picks.some(({ pick, dots }) => sent(pick, 0) || (dots === pick.members.length && pick.members.some((_, k) => sent(pick, k))))) {
+      const swap = picks.findLast(({ swarms }) => swarms.some((s) => sent(s, 0)));
+      if (swap) {
+        swap.pick = swap.swarms.find((s) => sent(s, 0))!;
+        swap.dots = Math.min(swap.dots, swap.pick.members.length);
+      }
+    }
+    for (const { swarms, pick, dots } of picks) {
       const center = add(pick, dots);
       for (const swarm of swarms) stand.get(swarm.person)!.set(swarm.center, center);
     }
@@ -153,7 +167,7 @@ function draw(people: number, read: (person: number) => SwarmMap, name: string, 
       name,
       start: new Date(first * DAY).toISOString().slice(0, 10),
       weeks,
-      partialBefore: isTeam ? 0 : partialBefore,
+      partialBefore,
       computers: isTeam ? kinds : read(0).computers,
       agents,
       grouped,

@@ -35,7 +35,7 @@ try {
   const team = JSON.parse(run('team "our team" --json --name Acme')) as SwarmMap;
   assert.deepEqual([team.name, team.whole?.team?.people, team.whole?.messages], ["Acme", 2, 8]);
   run('team "our team" --no-open');
-  assert.match(readFileSync(join(home, ".swarms", "team.html"), "utf8"), /npx agent-swarms team \\"our team\\" --yes/);
+  assert.match(readFileSync(join(home, ".swarms", "team.html"), "utf8"), /"redo":"npx agent-swarms team \\"[^"]*our team\\""/);
   console.log("The packed command works.");
 } finally {
   rmSync(folder, { recursive: true, force: true });

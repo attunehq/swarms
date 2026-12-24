@@ -7,7 +7,9 @@
 <title>Swarms</title>
 <style>/*STYLE*/
 header { padding-top: clamp(28px, 5vw, 56px); }
-.share { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 18px 0 0; }
+.share, .publish { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.share { margin: 18px 0 0; }
+.publish { min-width: 0; }
 .share p { margin: 0; }
 .command { display: flex; align-items: center; max-width: 100%; background: var(--field); border-radius: 10px; padding-left: 14px; }
 .command code { font: 500 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: nowrap; overflow-x: auto; }
@@ -21,8 +23,10 @@ footer { padding: 48px 0 64px; }
   <p class="lead" id="lead"></p>
   <div class="share">
     <button class="button" id="save" type="button">Save picture</button>
-    <div class="command"><code id="command"></code><button id="copy" type="button">Copy</button></div>
-    <p class="small">gets you a link to share. This page is only on your computer.</p>
+    <div class="publish" id="publish">
+      <div class="command"><code id="command"></code><button id="copy" type="button">Copy</button></div>
+      <p class="small">gets you a link to share. This page is only on your computer.</p>
+    </div>
   </div>
 </header>
 <main class="wrap"><div id="map"></div>

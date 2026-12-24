@@ -1,8 +1,8 @@
 // The command. In the package, start.js runs this once it knows that this Node can.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { facts, large, layOut, makeup, nameProblem, parseMap, plural, spoke, thin, who, type SwarmMap } from "@swarms/map";
@@ -143,11 +143,15 @@ function teamSummary(map: SwarmMap): string {
 /** Says how many agents a dot stands for, when it is more than one. */
 const sampled = (map: SwarmMap) => (map.whole && map.whole.each > 1 ? ` Each dot stands for about ${large(map.whole.each)} agents.` : "");
 
-/** The command that would do this again and publish it, for the page to show. */
-function again(paths: string[], name: string): string {
-  const quote = (text: string) => (/^[\w./~:@+-]+$/.test(text) ? text : `"${text}"`);
-  const plain = paths.length <= 3 && !paths.some((path) => /["$`!%\n]|\\$/.test(path));
-  return ["npx agent-swarms team", ...(plain ? paths.map(quote) : ["<folder>"]), ...(name ? ["--name", quote(name)] : []), "--yes"].join(" ");
+/** The command that publishes this map, for the page to show, or null if there's no short one that works from any folder. */
+function again(paths: string[], name: string): string | null {
+  const quote = (text: string) => (/^[\w./:@+-]+$/.test(text) ? text : `"${text}"`);
+  let full = [...new Set(paths.map((path) => resolve(path)))];
+  // A shell turns *.json into every file's name.
+  const folder = dirname(full[0]!);
+  if (full.length > 3 && full.every((path) => dirname(path) === folder) && readdirSync(folder).filter((file) => /\.json$/i.test(file)).length === full.length) full = [folder];
+  if (full.length > 3 || full.some((path) => /["$`!%\n]/.test(path))) return null;
+  return ["npx agent-swarms team", ...full.map(quote), ...(name ? ["--name", quote(name)] : [])].join(" ");
 }
 
 async function pickName(given: string | undefined, askFor: boolean, whose: "you" | "team" = "you"): Promise<string> {
@@ -180,7 +184,7 @@ async function send(map: SwarmMap, values: Values): Promise<void> {
 }
 
 /** Saves the map as a page on this computer and opens it. `redo` is the command that publishes it. */
-function show(map: SwarmMap, names: Names | null, redo: string, values: Values): void {
+function show(map: SwarmMap, names: Names | null, redo: string | null, values: Values): void {
   mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
   const file = join(FOLDER, map.whole?.team ? "team.html" : "map.html");
   // In the source folder the built page is next door; in the package it is beside this file.
@@ -211,15 +215,14 @@ async function drawTeam(paths: string[], values: Values): Promise<void> {
     if (process.stderr.isTTY && percent !== shown) process.stderr.write(`\r\x1b[K${percent < 100 ? `Reading everyone's files… ${percent}%` : ""}`);
     shown = percent;
   };
-  const { map: unnamed, skipped } = team(paths, "", progress);
-  for (const note of skipped) say(`! ${note}`);
+  const { map: unnamed, notes } = team(paths, "", progress);
+  for (const note of notes) say(`! ${note}`);
   const name = await pickName(values.name, interactive && !values.yes && !values.json, "team");
   const map = { ...unnamed, name };
   if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
   say(teamSummary(map) + sampled(map));
-  const redo = again(paths, name);
-  show(map, null, redo, values);
-  if (!interactive && !values.yes) return say(`\nTo get a link you can share: ${redo}`);
+  show(map, null, again(paths, name), values);
+  if (!interactive && !values.yes) return say("\nTo get a link you can share, run this again with --yes.");
   await offer(map, values);
 }
 

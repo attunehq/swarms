@@ -20,8 +20,8 @@ const [ada, sam] = [busy(300, { seed: 2, name: "Ada" }), sample()];
 const people = (path: string | string[]) => team([path].flat(), "").map.whole!.team!.people;
 
 test("a folder of people's files makes one map, which names none of them", () => {
-  const { map, skipped } = team([folder({ "ada.json": ada, "sam.json": sam, "notes.txt": "hello" })], "Acme");
-  assert.deepEqual([map.name, map.whole!.agents, map.whole!.team!.people, skipped], ["Acme", 306, 2, []]);
+  const { map, notes } = team([folder({ "ada.json": ada, "sam.json": sam, "notes.txt": "hello" })], "Acme");
+  assert.deepEqual([map.name, map.whole!.agents, map.whole!.team!.people, notes], ["Acme", 306, 2, []]);
   assert.ok(!/ada|sam/i.test(JSON.stringify(map)));
   assert.deepEqual(parseMap(map), map);
 });
@@ -37,9 +37,19 @@ test("files that Windows PowerShell saved can be read", () => {
 });
 
 test("someone's file saved twice counts once, and an empty one not at all", () => {
-  const { map, skipped } = team([folder({ "ada.json": ada, "sam (1).json": { ...sam, name: "S" }, "sam.json": sam, "zed.json": "" })], "");
+  const { map, notes } = team([folder({ "ada (1).json": { ...ada, name: "A" }, "ada.json": ada, "sam.json": sam, "zed.json": "" })], "");
   assert.equal(map.whole!.team!.people, 2);
-  assert.deepEqual(skipped.map((s) => /empty|the same as/.exec(s)![0]), ["the same as", "empty"]);
+  assert.deepEqual(notes.map((s) => /empty|the same as/.exec(s)![0]), ["the same as", "empty"]);
+});
+
+test("people whose few agents look the same are still different people", () => {
+  const { map, notes } = team([folder({ "a.json": sam, "b.json": { ...sam, name: "B" }, "c.json": sam })], "");
+  assert.deepEqual([map.whole!.team!.people, map.whole!.agents, notes.length], [3, 18, 1]);
+  assert.match(notes[0]!, /^2 small files had the same agents as another/);
+});
+
+test("a file from a computer whose clock was wrong is named", () => {
+  assert.throws(() => team([folder({ "ada.json": ada, "old.json": { ...sam, start: "2010-01-04" }, "sam.json": sam })], ""), /old\.json covers 2010-01-04 to 2010-01-24/);
 });
 
 test("someone with more agents than the site takes from one person can be in a team", () => {
