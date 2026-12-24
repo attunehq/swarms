@@ -2,10 +2,11 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { zstdDecompressSync } from "node:zlib";
 import type { Codex, Mail } from "../records.ts";
-import { day, isHelper, iso, need, newest, path, Store } from "./shared.ts";
+import { day, isAutomatic, isHelper, iso, need, newest, path, Store } from "./shared.ts";
 
-type Event = { timestamp?: string; type?: string; payload?: { type?: string; role?: string; message?: string; item?: { type?: string } } };
+type Event = { timestamp?: string; type?: string; payload?: { type?: string; role?: string; message?: string; item?: { type?: string; content?: { text?: string }[] } } };
 
+/** Null if Codex deleted it. */
 function readLog(file: string): Event[] | null {
   let text: string;
   if (existsSync(file)) text = readFileSync(file, "utf8");
@@ -43,8 +44,9 @@ export function didWork(log: Event[]): boolean {
 /** When the person sent each message. Codex has logged these two ways; a session uses one. */
 export function promptTimes(log: Event[]): string[] {
   const times = (is: (p: NonNullable<Event["payload"]>) => boolean) => log.flatMap((e) => (e.payload && e.timestamp && is(e.payload) ? [e.timestamp] : []));
-  const items = times((p) => p.type === "item_completed" && p.item?.type === "UserMessage");
-  return items.length > 0 ? items : times((p) => p.type === "user_message");
+  const isItem = (p: NonNullable<Event["payload"]>) => p.type === "item_completed" && p.item?.type === "UserMessage";
+  if (times(isItem).length > 0) return times((p) => isItem(p) && !isAutomatic((p.item!.content ?? []).map((part) => part.text ?? "").join(" ")));
+  return times((p) => p.type === "user_message" && !isAutomatic(p.message ?? ""));
 }
 
 /** Codex's own apps. Another name here is an app that drives Codex. */
@@ -56,7 +58,8 @@ export const CLAUDE_APP = "Claude Code";
 export const codexFolder = (home: string, env: NodeJS.ProcessEnv) => env.CODEX_HOME || join(home, ".codex");
 export const codexStore = (folder: string) => newest(folder, /^state_(\d+)\.sqlite$/) ?? newest(join(folder, "sqlite"), /^state_(\d+)\.sqlite$/);
 
-export function collectCodex(file: string, home: string, projectOf: (cwd: string | null) => string | null, t3: boolean): { codex: Codex[]; mail: Mail[] } {
+export function collectCodex(file: string, home: string, projectOf: (cwd: string | null) => string | null, t3: boolean): { codex: Codex[]; mail: Mail[]; unread: number } {
+  let unread = 0;
   using store = new Store(file);
   const parents = new Map(
     store.has("thread_spawn_edges") ? store.all<{ parent: string; child: string }>("select parent_thread_id parent, child_thread_id child from thread_spawn_edges").map((e) => [e.child, e.parent]) : [],
@@ -80,7 +83,12 @@ export function collectCodex(file: string, home: string, projectOf: (cwd: string
     const helper = isHelper(r.first ?? "");
     // T3 Code keeps its own record of who sent what, so its sessions' logs needn't be read.
     const mine = kind === "interactive" && !helper && !(t3 && app && T3_APP.test(app)) && app !== CLAUDE_APP;
-    const log = r.log && (!r.tokens || mine) ? readLog(r.log) : null;
+    let log: Event[] | null = null;
+    try {
+      if (r.log && (!r.tokens || mine)) log = readLog(r.log);
+    } catch {
+      unread++;
+    }
     if (mine && log) {
       const prompts = promptTimes(log);
       const perDay = new Map<string, number>();
@@ -103,5 +111,5 @@ export function collectCodex(file: string, home: string, projectOf: (cwd: string
       helper,
     };
   });
-  return { codex, mail };
+  return { codex, mail, unread };
 }

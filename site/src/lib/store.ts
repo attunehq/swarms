@@ -1,6 +1,6 @@
 // Where published maps are kept: one file each, in a private Vercel Blob store. On a developer's
 // computer, where there is no store, they go in a folder instead.
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { Layout, SwarmMap } from "@swarms/map";
@@ -10,15 +10,6 @@ export type Saved = { map: SwarmMap; layout: Layout; at: string; /** SHA-256 of 
 /** What is left while a map is being deleted, so that its key still works if that has to be tried again. */
 export type Leaving = { deleted: true; keyHash: string };
 
-const LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-export const isId = (id: string | undefined): id is string => id !== undefined && /^[A-Za-z0-9]{12}$/.test(id);
-/** Links are unlisted, so an id is long enough that nobody finds one by guessing. */
-export function newId(): string {
-  let id = "";
-  while (id.length < 12) for (const byte of randomBytes(16)) if (byte < LETTERS.length * 4 && id.length < 12) id += LETTERS[byte % LETTERS.length];
-  return id;
-}
-export const newKey = () => randomBytes(24).toString("base64url");
 export const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 export const opens = (saved: Saved | Leaving, key: string) => timingSafeEqual(Buffer.from(saved.keyHash, "hex"), Buffer.from(hash(key), "hex"));
 

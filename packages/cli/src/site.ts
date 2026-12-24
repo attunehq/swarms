@@ -1,12 +1,26 @@
 // Talking to the public site: publish a map, and take one down.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { SwarmMap } from "@swarms/map";
+import { idOf, isId, newKey } from "@swarms/map/key";
 
 export const SITE = (process.env.SWARMS_SITE ?? "https://swarms.attune.inc").replace(/\/$/, "");
 export const FOLDER = process.env.SWARMS_HOME ?? join(homedir(), ".swarms");
+
+/** Writes a file that only this user can read, whole or not at all. */
+export function writePrivate(file: string, content: string): void {
+  const draft = `${file}.${process.pid}.tmp`;
+  try {
+    writeFileSync(draft, content, { mode: 0o600 });
+    renameSync(draft, file);
+  } catch (error) {
+    rmSync(draft, { force: true });
+    throw error;
+  }
+}
+
 /** A file for each map this computer published, so that two at once can't lose each other's key. */
 const PUBLISHED = join(FOLDER, "published");
 
@@ -14,64 +28,67 @@ const PUBLISHED = join(FOLDER, "published");
 type Published = { id: string; url: string; key: string; name: string; at: string };
 
 export class SiteError extends Error {}
+/** The site may or may not have done what it was asked. */
+class NoAnswer extends SiteError {}
 
 const fileOf = (id: string) => join(PUBLISHED, `${id}.json`);
-function published(): Published[] {
-  if (!existsSync(PUBLISHED)) return [];
-  return readdirSync(PUBLISHED)
-    .filter((name) => name.endsWith(".json"))
-    .map((name) => JSON.parse(readFileSync(join(PUBLISHED, name), "utf8")) as Published)
-    .sort((a, b) => (a.at < b.at ? -1 : 1));
-}
-function save(name: string, content: string): void {
+function read(id: string): Published | null {
   try {
-    mkdirSync(PUBLISHED, { recursive: true, mode: 0o700 });
-    writeFileSync(join(PUBLISHED, name), content, { mode: 0o600 });
-  } catch (error) {
-    throw new SiteError(`The key that deletes your map can't be saved in ${PUBLISHED}: ${(error as Error).message}`);
+    const map = JSON.parse(readFileSync(fileOf(id), "utf8")) as Published;
+    return typeof map.key === "string" && typeof map.url === "string" ? map : null;
+  } catch {
+    return null; // Missing, or damaged. The other maps' keys are in other files.
   }
 }
+const published = (): Published[] =>
+  (existsSync(PUBLISHED) ? readdirSync(PUBLISHED) : [])
+    .flatMap((name) => (name.endsWith(".json") ? (read(name.slice(0, -5)) ?? []) : []))
+    .sort((a, b) => (a.at < b.at ? -1 : 1));
 
 export const lastName = () => published().at(-1)?.name ?? "";
 
-async function call(path: string, init: RequestInit): Promise<unknown> {
+/** `fine` is a refusal that means the work was already done. */
+async function call(path: string, init: RequestInit, fine?: number): Promise<unknown> {
   let response: Response;
   try {
     response = await fetch(`${SITE}${path}`, { ...init, signal: AbortSignal.timeout(120_000) });
   } catch {
-    throw new SiteError(`Couldn't reach ${SITE}. Check your connection and try again.`);
+    throw new NoAnswer(`Couldn't reach ${SITE}. Check your connection and try again.`);
   }
   const body: unknown = await response.json().catch(() => null);
-  if (response.ok) return body;
+  if (response.ok || response.status === fine) return body;
   const why = body && typeof body === "object" && "error" in body ? String(body.error) : `the site answered ${response.status}`;
+  if (response.status >= 500) throw new NoAnswer(`${SITE} had a problem (${response.status}). Try again in a few minutes.`);
   throw new SiteError(response.status === 429 ? "You've published a lot of maps just now. Try again in a few minutes." : `That didn't work: ${why}.`);
 }
 
 export async function publish(map: SwarmMap): Promise<string> {
-  // Without its key a map can never be deleted, so nothing goes up unless the key can be kept.
-  save("check", "");
-  rmSync(join(PUBLISHED, "check"), { force: true });
-  const { id, url, key } = (await call("/api/maps", {
-    method: "POST",
-    headers: { "content-type": "application/json", "content-encoding": "gzip" },
-    body: gzipSync(JSON.stringify(map)),
-  })) as { id: string; url: string; key: string };
+  const key = newKey();
+  const id = idOf(key);
+  const url = `${SITE}/${id}`;
   try {
-    save(`${id}.json`, `${JSON.stringify({ id, url, key, name: map.name, at: new Date().toISOString() } satisfies Published, null, 2)}\n`);
+    mkdirSync(PUBLISHED, { recursive: true, mode: 0o700 });
+    writePrivate(fileOf(id), `${JSON.stringify({ id, url, key, name: map.name, at: new Date().toISOString() } satisfies Published, null, 2)}\n`);
   } catch (error) {
-    await erase(id, key);
-    throw new SiteError(`${(error as Error).message}\nSo the map was taken down again.`);
+    throw new SiteError(`Nothing was published: the key that would delete your map can't be saved in ${PUBLISHED} (${(error as NodeJS.ErrnoException).code}).`);
+  }
+  const body = gzipSync(JSON.stringify(map));
+  const send = () => call("/api/maps", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "content-encoding": "gzip" }, body });
+  try {
+    // The same key always makes the same link, so when an answer is lost it is safe to ask again.
+    await send().catch((error: unknown) => (error instanceof NoAnswer ? send() : Promise.reject(error)));
+  } catch (error) {
+    if (!(error instanceof NoAnswer)) rmSync(fileOf(id), { force: true });
+    else error.message += `\nIf it was published anyway, this takes it down: npx agent-swarms delete ${url}`;
+    throw error;
   }
   return url;
 }
 
-const erase = (id: string, key: string) => call(`/api/maps/${id}`, { method: "DELETE", headers: { authorization: `Bearer ${key}` } });
-
 export async function remove(link: string): Promise<void> {
   const id = link.replace(/[?#].*$/, "").replace(/\/$/, "").split("/").at(-1);
-  const list = published();
-  const map = list.find((m) => m.id === id);
-  if (!map) throw new SiteError(`This computer has no key for ${link}. Only the computer that published a map can delete it.${list.length > 0 ? `\n\nPublished from here:\n${list.map((m) => `  ${m.url}`).join("\n")}` : ""}`);
-  await erase(map.id, map.key);
+  const map = isId(id) ? read(id) : null;
+  if (!map) throw new SiteError(`This computer has no key for ${link}. Only the computer that published a map can delete it. Its keys are in ${PUBLISHED}.`);
+  await call(`/api/maps/${map.id}`, { method: "DELETE", headers: { authorization: `Bearer ${map.key}` } }, 404);
   rmSync(fileOf(map.id));
 }

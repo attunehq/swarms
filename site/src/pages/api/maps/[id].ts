@@ -1,10 +1,11 @@
 import type { APIRoute } from "astro";
 import { dangerouslyDeleteByTag } from "@vercel/functions";
-import { problem, tag } from "../../../lib/respond.ts";
-import { isId, load, opens, remove, store } from "../../../lib/store.ts";
+import { isId } from "@swarms/map/key";
+import { keyOf, problem, tag } from "../../../lib/respond.ts";
+import { load, opens, remove, store } from "../../../lib/store.ts";
 
 export const DELETE: APIRoute = async ({ params: { id }, request }) => {
-  const key = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  const key = keyOf(request);
   const found = isId(id) ? await load(id) : null;
   if (!isId(id) || !found) return problem(404, "there is no map here, so it may already be deleted");
   if (!key || !opens(found, key)) return problem(403, "that key doesn't open this map");

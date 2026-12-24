@@ -75,7 +75,8 @@ const perDay = (times: Iterable<number>) => {
   return [...days].map(([d, n]) => ({ day: d, n }));
 };
 
-export function collectGemini(file: string, home: string, projectOf: (cwd: string | null) => string | null): { gemini: Gemini[]; mail: Mail[] } {
+export function collectGemini(file: string, home: string, projectOf: (cwd: string | null) => string | null): { gemini: Gemini[]; mail: Mail[]; unread: number } {
+  let unread = 0;
   using store = new Store(file);
   const folder = dirname(file);
   const typed = typedPrompts(folder);
@@ -95,11 +96,15 @@ export function collectGemini(file: string, home: string, projectOf: (cwd: strin
       let prompts = [...(typed.get(r.id) ?? [])];
       // Another app can run Antigravity for a person. A script sends one prompt; a person goes on.
       if (prompts.length === 0 && !parent) {
-        const all = allPrompts(folder, r.id);
-        if (all.length > 1) prompts = all;
+        try {
+          const all = allPrompts(folder, r.id);
+          if (all.length > 1) prompts = all;
+        } catch {
+          unread++;
+        }
       }
       for (const { day: d, n } of perDay(prompts)) mail.push({ to: `gemini/${r.id}`, day: d, kind: "person", from: null, n });
       return { id: r.id, t, end, parent, cwd, project: projectOf(cwd), title: r.title || null, typed: prompts.length > 0 };
     });
-  return { gemini, mail };
+  return { gemini, mail, unread };
 }

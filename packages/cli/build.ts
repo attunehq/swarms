@@ -1,4 +1,4 @@
-// Builds the two files that npm gets: the program, and the page it opens.
+// Builds what npm gets: the program, the file that starts it, and the page it opens.
 import { build } from "esbuild";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -12,7 +12,8 @@ await build({
   entryPoints: [here("src/bin.ts")], outfile: here("dist/swarms.js"), bundle: true,
   platform: "node", format: "esm", target: "node22", define: { VERSION: JSON.stringify(version) },
 });
-chmodSync(here("dist/swarms.js"), 0o755);
+copyFileSync(here("src/start.js"), here("dist/start.js"));
+chmodSync(here("dist/start.js"), 0o755);
 
 const page = await build({ entryPoints: [here("src/page.ts")], bundle: true, write: false, minify: true, format: "iife", target: "es2022" });
 const font = readFileSync(createRequire(import.meta.url).resolve("@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2")).toString("base64");

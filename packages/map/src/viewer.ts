@@ -47,14 +47,17 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   const count = (of: number[]) => MODELS.map((_, m) => of.reduce((n, i) => n + (model[i] === m ? 1 : 0), 0));
 
   // The map
-  const canvas = el("canvas", { role: "img", "aria-label": `A map of ${plural(total, "agent")}, grouped by project` });
+  const canvas = el("canvas", { role: "img", tabindex: "0", "aria-label": `A map of ${plural(total, "agent")}, grouped by project. Plus and minus zoom, and arrow keys move it.` });
   const tip = el("div", { class: "tip", hidden: true });
   const status = el("p", { class: "small", "aria-live": "polite" });
   const key = el("div", { class: "key" });
+  const hint = el("p", { class: "hint", hidden: true }, `${/Mac|iP/.test(navigator.platform) ? "⌘" : "Ctrl"} + scroll to zoom, drag to move`);
   const g = canvas.getContext("2d")!;
   const dark = matchMedia("(prefers-color-scheme: dark)");
   let view = fit(s, 1000);
   let queued = 0;
+  /** Whether the person knows how to zoom, so the hint can stop. */
+  let hinted = false;
   const redraw = () => {
     cancelAnimationFrame(queued);
     queued = requestAnimationFrame(draw);
@@ -113,9 +116,27 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     view.panX = (view.panX + view.middle - x) * q - view.middle + x;
     view.panY = (view.panY + view.top - y) * q - view.top + y;
     view.zoom = next;
-    if (next === 1) view.panX = view.panY = 0;
+    clamp();
+    reset.hidden = next === 1;
+    if (next > 1) hinted = true;
+    hint.hidden = true;
     // One finger scrolls the page until there is something to pan.
     canvas.style.touchAction = next > 1 ? "none" : "pan-y";
+    tip.hidden = true;
+    redraw();
+  }
+  /** Keeps some of the map in view, however far it is dragged. */
+  function clamp(): void {
+    const half = (view.width * view.zoom) / 2;
+    const sideways = Math.max(0, half - view.width / 2);
+    const [above, below] = [-view.top, (view.height - view.top) * view.zoom - (view.height - view.top)];
+    view.panX = Math.max(-sideways, Math.min(sideways, view.panX));
+    view.panY = Math.max(-below, Math.min(view.zoom > 1 ? above * (1 - view.zoom) : 0, view.panY));
+  }
+  function move(x: number, y: number): void {
+    view.panX += x;
+    view.panY += y;
+    clamp();
     tip.hidden = true;
     redraw();
   }
@@ -127,13 +148,26 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   canvas.addEventListener(
     "wheel",
     (e) => {
-      if (!e.ctrlKey && !e.metaKey) return;
+      if (!e.ctrlKey && !e.metaKey) {
+        if (!hinted) hint.hidden = false;
+        return;
+      }
       e.preventDefault();
       zoom(Math.exp(-e.deltaY * 0.008), e.offsetX, e.offsetY);
     },
     { passive: false },
   );
   canvas.ondblclick = (e) => zoom(2, e.offsetX, e.offsetY);
+  canvas.onkeydown = (e) => {
+    const step = 60;
+    const keys: Record<string, () => void> = {
+      "+": () => zoom(1.6), "=": () => zoom(1.6), "-": () => zoom(1 / 1.6), "0": () => zoom(1 / view.zoom),
+      ...(view.zoom > 1 && { ArrowLeft: () => move(step, 0), ArrowRight: () => move(-step, 0), ArrowUp: () => move(0, step), ArrowDown: () => move(0, -step) }),
+    };
+    if (e.ctrlKey || e.metaKey || !keys[e.key]) return;
+    e.preventDefault();
+    keys[e.key]!();
+  };
   const fingers = new Map<number, [number, number]>();
   let apart = 0;
   canvas.onpointerdown = (e) => {
@@ -146,7 +180,10 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     apart = 0;
   };
   canvas.onpointerleave = (e) => {
-    if (e.pointerType === "mouse") tip.hidden = true;
+    if (e.pointerType === "mouse") tip.hidden = hint.hidden = true;
+  };
+  canvas.onpointerenter = (e) => {
+    if (e.pointerType === "mouse" && !hinted) hint.hidden = false;
   };
   canvas.onpointermove = (e) => {
     const was = fingers.get(e.pointerId);
@@ -159,10 +196,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
       if (apart) zoom(distance / apart, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
       apart = distance;
     } else if (view.zoom > 1) {
-      view.panX += now[0] - was[0];
-      view.panY += now[1] - was[1];
-      tip.hidden = true;
-      redraw();
+      move(now[0] - was[0], now[1] - was[1]);
     }
   };
 
@@ -203,28 +237,47 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     };
     machines.append(button);
   });
-  const toggle = (what: "person" | "links" | "names", text: string) => {
-    const button = el("button", { type: "button", class: "toggle", "aria-pressed": String(on[what]) }, text);
-    button.onclick = () => {
-      on[what] = !on[what];
-      press(button, on[what]);
-      if (what === "names") biggest.replaceChildren(...topTen());
-      tip.hidden = true;
+  const namesButton = el("button", { type: "button", class: "toggle", "aria-pressed": "false" }, "Show names");
+  namesButton.onclick = () => {
+    on.names = !on.names;
+    press(namesButton, on.names);
+    biggest.replaceChildren(...topTen());
+    tip.hidden = true;
+    redraw();
+  };
+  /** Says which week is lit up, where the map is, and turns it off. */
+  const chip = el("button", { type: "button", class: "toggle chip", hidden: true });
+  chip.onclick = () => {
+    on.week = -1;
+    refresh();
+  };
+  /** A line in the key that can be turned off. */
+  const lines = (what: "person" | "links", color: string) => {
+    const box = el("input", { type: "checkbox", checked: true });
+    box.onchange = () => {
+      on[what] = box.checked;
       redraw();
     };
-    return button;
+    const text = el("span");
+    return { label: el("label", {}, box, el("i", { class: "line", style: `background:${color}` }), text), text };
   };
+  const person = lines("person", "var(--person)");
+  const links = lines("links", "var(--link)");
 
   function describe(): void {
     const now = all.filter(visible);
     const byModel = count(now);
     const sent = now.reduce((n, i) => n + messages[i]!, 0);
-    const dot = (color: string, text: string, line = false) => el("span", {}, el("i", { class: line ? "line" : null, style: `background:${color}` }), text);
+    const dot = (color: string, text: string) => el("span", {}, el("i", { style: `background:${color}` }), text);
+    person.text.textContent = `${their} messages (${number(sent)})`;
+    links.text.textContent = "Messages between swarms";
+    chip.hidden = on.week < 0;
+    chip.replaceChildren(`Week of ${on.week < 0 ? "" : day(on.week)}`, el("span", { "aria-label": "Clear" }, "×"));
     key.replaceChildren(
       ...usedModels.map((m) => dot(COLORS[m]!, `${MODELS[m]} (${number(byModel[m]!)})`)),
-      ...(f.messages > 0 ? [dot("var(--person)", `${their} messages (${number(sent)})`, true)] : []),
-      ...(f.links > 0 ? [dot("var(--link)", "Messages between swarms", true)] : []),
-      el("span", {}, "Bigger dots started more agents"),
+      ...(f.messages > 0 ? [person.label] : []),
+      ...(f.links > 0 ? [links.label] : []),
+      ...(f.swarms > 0 ? [el("span", {}, "Bigger dots started more agents")] : []),
     );
     const messaged = now.filter((i) => messages[i]! > 0).length;
     status.textContent =
@@ -293,12 +346,14 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
       if (partial > 210) parts.push(svg("text", { class: "note", x: left + partial / 2, y: 21, "text-anchor": "middle", stroke: "var(--bg)", "stroke-width": 5, "paint-order": "stroke" }, "Significant data missing"));
     }
     for (let v = step; v < most; v += step) parts.push(svg("line", { x1: left, x2: width, y1: y(v), y2: y(v), stroke: "var(--line)" }), svg("text", { x: left - 6, y: y(v) + 5, "text-anchor": "end" }, number(v)));
+    // One stop for the Tab key; arrow keys go from week to week.
+    const stop = Math.max(0, on.week);
     let [lastMonth, lastLabel] = [-1, -Infinity];
     perWeek.forEach((byModel, w) => {
       const x = left + w * wide;
       const sum = byModel.reduce((a, b) => a + b);
       const name = `Week of ${day(w)}: ${plural(sum, "agent")}`;
-      const bar = svg("g", { class: "week", "data-week": w, tabindex: 0, role: "button", "aria-pressed": String(on.week === w), "aria-label": name }, svg("title", {}, name), svg("rect", { class: "hit", x, width: wide, y: 0, height: height - below, fill: "transparent" }));
+      const bar = svg("g", { class: "week", "data-week": w, tabindex: w === stop ? 0 : -1, role: "button", "aria-pressed": String(on.week === w), "aria-label": name }, svg("title", {}, name), svg("rect", { class: "hit", x, width: wide, y: 0, height: height - below, fill: "transparent" }));
       let under = 0;
       byModel.forEach((n, m) => {
         if (n === 0) return;
@@ -328,6 +383,12 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   };
   chart.onclick = pick;
   chart.onkeydown = (e) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (by) {
+      e.preventDefault();
+      const to = chart.querySelector<SVGElement>(`[data-week="${Number((e.target as Element).closest<SVGElement>(".week")!.dataset.week) + by}"]`);
+      return to?.focus();
+    }
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
     pick(e);
@@ -340,20 +401,23 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     redraw();
   }
 
-  const controls = [kinds.length > 1 && machines, f.messages > 0 && toggle("person", `${their} messages`), f.links > 0 && toggle("links", "Agent messages"), names && toggle("names", "Names")].filter((c) => c !== false && c !== null);
+  const controls = [kinds.length > 1 && machines, names && namesButton, map.weeks > 1 && chip].filter((c) => c !== false && c !== null);
+  const reset = el("button", { type: "button", hidden: true, class: "reset" }, "Reset");
+  reset.onclick = () => zoom(1 / view.zoom);
+  const zoomable = total > 20;
   if (biggestSwarms.length > 0) biggest.append(...topTen());
   root.classList.add("swarms");
   root.replaceChildren(
     ...(controls.length > 0 ? [el("div", { class: "controls" }, ...controls)] : []),
-    el("div", { class: "map" }, canvas, tip, el("div", { class: "group zoom" }, zoomButton("Zoom out", "−", 1 / 1.6), zoomButton("Zoom in", "+", 1.6))),
+    el("div", { class: "map" }, canvas, tip, hint, zoomable && el("div", { class: "group zoom" }, reset, zoomButton("Zoom out", "−", 1 / 1.6), zoomButton("Zoom in", "+", 1.6))),
     key,
     status,
-    sizes(),
-    ...(biggestSwarms.length > 2
-      ? [el("section", {}, el("h2", {}, mine ? "Your biggest swarms" : "The biggest swarms"), ...(map.grouped.length > 0 ? [el("p", { class: "dim" }, "Rows marked “separate runs” are one automation’s runs, grouped.")] : []), biggest)]
-      : []),
     ...(map.weeks > 1
       ? [el("section", {}, el("h2", {}, "When they ran"), el("p", { class: "dim" }, "Agents started each week, Monday to Sunday. The first and last weeks can be partial. Pick a week to light it up in the map.", missing), chart)]
+      : []),
+    ...(f.swarms > 0 && f.agents > 5 ? [sizes()] : []),
+    ...(biggestSwarms.length > 2
+      ? [el("section", {}, el("h2", {}, mine ? "Your biggest swarms" : "The biggest swarms"), ...(map.grouped.length > 0 ? [el("p", { class: "dim" }, "Rows marked “separate runs” are one automation’s runs, grouped.")] : []), biggest)]
       : []),
     el("section", {}, el("h2", {}, "What counts as an agent"), el("div", { class: "two" }, ...COUNTING.map(([title, text]) => el("div", {}, el("h3", {}, title), el("p", {}, text))))),
   );

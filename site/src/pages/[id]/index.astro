@@ -15,16 +15,24 @@ const about = `${title}, in ${plural(f.swarms, "swarm")}`;
 ---
 <Base title={title} description={lead(map, f)} image={`/${id}/card.jpg`} imageAlt={`A map of ${about}. Each dot is an agent.`} path={`/${id}`} unlisted>
   <link slot="head" rel="preload" href={`/${id}/data.json`} as="fetch" crossorigin="anonymous" />
-  <header class="wrap top">
+  <header class="wrap top" id="top">
     <p id="live" class="live" hidden><strong>Your map is live.</strong> Anyone with this link can see it. To take it down, run <code>npx agent-swarms delete {url}</code></p>
     <h1>{title}</h1>
     <p class="lead">{lead(map, f)}</p>
-    <div class="share" data-url={url} data-text={about} data-mine={`I’ve run ${plural(f.agents, "coding agent")}. Here ${f.agents === 1 ? "it is" : "they all are"} on one map.`}>
-      <button class="button" type="button" data-to="copy">Copy link</button>
-      <a class="button" data-to="x" target="_blank" rel="noopener">Post on X</a>
-      <a class="button" data-to="bluesky" target="_blank" rel="noopener">Bluesky</a>
-      <a class="button" data-to="linkedin" target="_blank" rel="noopener">LinkedIn</a>
-      <a class="button" href={`/${id}/poster.jpg`} download="swarms.jpg">Save picture</a>
+    <div class="actions" data-url={url} data-text={about} data-mine={`I’ve run ${plural(f.agents, "coding agent")}. Here ${f.agents === 1 ? "it is" : "they all are"} on one map.`}>
+      <div class="command visitor"><span>Make your own</span><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
+      <a class="button strong maker" data-to="x" target="_blank" rel="noopener">Post on X</a>
+      <button class="button maker" type="button" data-to="copy">Copy link</button>
+      <details class="share">
+        <summary class="button"><span class="visitor">Share</span><span class="maker">More</span></summary>
+        <div>
+          <button class="visitor" type="button" data-to="copy">Copy link</button>
+          <a class="visitor" data-to="x" target="_blank" rel="noopener">Post on X</a>
+          <a data-to="bluesky" target="_blank" rel="noopener">Post on Bluesky</a>
+          <a data-to="linkedin" target="_blank" rel="noopener">Post on LinkedIn</a>
+          <a href={`/${id}/poster.jpg`} download="swarms.jpg">Save picture</a>
+        </div>
+      </details>
     </div>
   </header>
   <main class="wrap">
@@ -37,12 +45,22 @@ const about = `${title}, in ${plural(f.swarms, "swarm")}`;
       <p><a href="/">How it works</a></p>
     </section>
   </main>
-  <a slot="footer" href={`https://github.com/attunehq/swarms/issues/new?title=${encodeURIComponent(`Report a map: ${id}`)}`}>Report this map</a>
+  <a slot="footer" href={`mailto:team@attunehq.com?subject=${encodeURIComponent(`Report a map: ${url}`)}`}>Report this map</a>
 </Base>
 
 <style>
   .top { padding-top: clamp(28px, 5vw, 56px); }
-  .share { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+  .actions .command span { font-weight: 600; margin-right: 12px; white-space: nowrap; }
+  .strong { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .share { position: relative; }
+  summary { list-style: none; cursor: pointer; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; width: 7px; height: 7px; margin: -4px 0 0 10px; border: solid; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+  .share div { position: absolute; z-index: 3; top: calc(100% + 6px); left: 0; width: 200px; padding: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 30px rgb(0 0 0 / .18); }
+  .share :is(button, a) { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 8px; font-size: 15px; font-weight: 500; text-decoration: none; }
+  .share :is(button, a):hover { background: var(--field); }
+  .top:not([data-mine]) .maker, .top[data-mine] .visitor { display: none; }
   .live { max-width: none; border-left: 4px solid var(--person); padding: 2px 0 2px 14px; margin-bottom: 26px; }
   .live code { overflow-wrap: anywhere; }
   .loading { min-height: 70vh; padding-top: 24px; }
@@ -60,18 +78,26 @@ const about = `${title}, in ${plural(f.swarms, "swarm")}`;
   if (mine) {
     history.replaceState(null, "", location.pathname);
     document.getElementById("live")!.hidden = false;
+    document.getElementById("top")!.dataset.mine = "";
   }
-  const share = document.querySelector<HTMLElement>(".share")!;
-  const { url, text, mine: first } = share.dataset as { url: string; text: string; mine: string };
+  const actions = document.querySelector<HTMLElement>(".actions")!;
+  const { url, text, mine: first } = actions.dataset as { url: string; text: string; mine: string };
   const words = mine ? first : text;
   const links = {
     x: `https://x.com/intent/post?${new URLSearchParams({ text: words, url })}`,
     bluesky: `https://bsky.app/intent/compose?${new URLSearchParams({ text: `${words} ${url}` })}`,
     linkedin: `https://www.linkedin.com/sharing/share-offsite/?${new URLSearchParams({ url })}`,
   };
-  for (const [to, href] of Object.entries(links)) share.querySelector<HTMLAnchorElement>(`[data-to=${to}]`)!.href = href;
-  const copy = share.querySelector<HTMLButtonElement>("[data-to=copy]")!;
-  copy.onclick = () => flash(copy, url);
+  for (const [to, href] of Object.entries(links)) for (const link of actions.querySelectorAll<HTMLAnchorElement>(`[data-to=${to}]`)) link.href = href;
+  for (const copy of actions.querySelectorAll<HTMLButtonElement>("[data-to=copy]")) copy.onclick = () => flash(copy, url);
+  // A menu closes when you press Escape or do something else.
+  const menu = actions.querySelector("details")!;
+  document.addEventListener("click", (e) => menu.contains(e.target as Node) || (menu.open = false));
+  menu.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    menu.open = false;
+    menu.querySelector("summary")!.focus();
+  });
   copies();
 
   const root = document.getElementById("map")!;

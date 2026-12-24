@@ -15,7 +15,7 @@ everything it started. The pink lines are the messages you sent.
 The map opens as a page on your own computer. If you want to show someone, `npx agent-swarms publish`
 gives you a link at [swarms.attune.inc](https://swarms.attune.inc).
 
-It needs Node 22.18 or newer, on macOS, Windows, or Linux.
+It needs Node 22.15 or newer, on macOS, Windows, or Linux.
 
 ## What it reads
 
@@ -56,16 +56,17 @@ Nothing leaves your computer until you publish. There is no telemetry in the com
 
 **A published map holds** a list of agents. For each one: which agent started it, which kind of model
 it was (Claude, Codex, Gemini, or other), the week it started, a number for its project, a number for
-its computer, and how many messages you sent it. It also holds whether each computer is a Mac, a
-Windows PC, or Linux, how many messages went between swarms, and the name you typed, if any. To read
-yours before you publish it, run `npx agent-swarms --json`. The format is
+its computer, and how many messages you sent it. It also holds which agents in different swarms sent
+each other messages and how many, which swarms are one automation's separate runs, whether each
+computer is a Mac, a Windows PC, or Linux, and the name you typed, if any. To read yours before you
+publish it, run `npx agent-swarms --json`. The format is
 [`packages/map/src/format.ts`](packages/map/src/format.ts), and the site refuses anything else.
 
 **It never holds** prompts, replies, code, titles, exact times, or the names of projects, folders, or
 computers.
 
 Anyone with the link can see a published map. Links are long and random, search engines are asked not
-to list them, and there is no page that lists maps. The key that deletes a map is saved in
+to list them, and there is no page that lists maps. The key that deletes a map is made on your computer and saved in
 `~/.swarms/published` on the computer that published it, and the site keeps only a hash of it.
 The site counts page views without cookies.
 
@@ -77,7 +78,7 @@ and titles behind its **Names** button, and an `export`, which also has folder n
 - `packages/map` is the map itself: its format, its layout, and how it's drawn. The command and the
   site both use it, so your own page, the published one, and a link's preview always match.
 - `packages/cli` is the `agent-swarms` command: a reader for each tool, and the rules for what counts.
-- `site` is swarms.attune.inc, on Vercel. Merging to `main` deploys it.
+- `site` is swarms.attune.inc, on Vercel. `npm run deploy` uploads `main`, and Vercel builds it.
 
 ```sh
 npm install
@@ -96,6 +97,8 @@ A few decisions, and why:
 - **No accounts.** A random key does the one thing an account would be for, which is deleting a map.
 - **Maps with more than 8,000 swarms use a simpler layout.** Letting that many settle would take
   minutes, and anyone may publish.
+- **Vercel has no access to this repository.** Its GitHub app would need administration rights, on a
+  repository that releases a command people run on their own computers.
 - **The site lives here** rather than with Attune's other sites, because it shares its drawing code
   with the command.
 

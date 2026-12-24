@@ -99,11 +99,11 @@ export function card(s: Scene): Picture {
       const [left, column, mapWidth] = [88, 880, 1400];
       const [wide, tall] = [s.box.x1 - s.box.x0, s.box.y1 - s.box.y0];
       const top = f.messages > 0 ? 132 : 40;
-      const scale = Math.min((mapWidth - 40) / wide, (height - top - 32) / tall, 9);
+      const scale = Math.min((mapWidth - 40) / wide, (height - top - 32) / tall, 14);
       const down = Math.max(0, (height - tall * scale - top - 32) / 2);
       g.save();
       g.translate(width - mapWidth, down);
-      const barWidth = Math.min(mapWidth * 0.46, wide * scale * 0.6);
+      const barWidth = Math.min(mapWidth * 0.46, wide * scale * 0.7);
       paint(g, s, { width: mapWidth, height, scale, middle: mapWidth / 2, top, bar: 62, barWidth, weight: 1.7, zoom: 1, panX: 0, panY: 0 }, DARK, EVERYTHING);
       g.restore();
 
@@ -119,7 +119,7 @@ export function card(s: Scene): Picture {
       });
       g.font = `500 46px ${FONT}`;
       g.fillStyle = DARK.dim;
-      g.fillText(`in ${plural(f.swarms, "swarm")}`, left, y + 62);
+      if (f.swarms > 0) g.fillText([plural(f.swarms, "swarm"), f.alone > 0 && `${number(f.alone)} working alone`].filter(Boolean).join(", "), left, y + 62);
       g.font = `600 42px ${FONT}`;
       g.fillStyle = DARK.ink;
       g.fillText(SITE, left, height - 84);
