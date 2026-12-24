@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Claude, Mail } from "../records.ts";
-import { day, isAutomatic, isHelper, need, path, time } from "./shared.ts";
+import { day, isAutomatic, isHelper, iso, need, path, time } from "./shared.ts";
 
 /** A file's lines, a piece at a time: transcripts can add up to many gigabytes. */
 function* lines(file: string, chunk: Buffer): Generator<Buffer> {
@@ -107,6 +107,46 @@ export function fromPerson(entry: string | null, prompts: number): boolean {
 export function claudeFolders(home: string, env: NodeJS.ProcessEnv): string[] {
   const asked = env.CLAUDE_CONFIG_DIR?.split(",").map((s) => s.trim()).filter(Boolean) ?? [];
   return [...new Set([...asked, join(home, ".claude"), join(home, ".config", "claude")])].map((folder) => join(folder, "projects")).filter((folder) => existsSync(folder));
+}
+
+const DAY = 86_400_000;
+/** How long Claude Code keeps a session, unless its settings say otherwise. */
+const KEPT_DAYS = 30;
+
+function json<T>(file: string): Partial<T> {
+  try {
+    return (JSON.parse(readFileSync(file, "utf8")) as T | null) ?? {};
+  } catch {
+    return {}; // Missing, or damaged.
+  }
+}
+
+/** When Claude Code first ran here. Its settings and its list of prompts both outlive the sessions. */
+function firstRun(folder: string, home: string): number {
+  const files = [join(folder, ".claude.json"), ...(folder === join(home, ".claude") ? [join(home, ".claude.json")] : [])];
+  const times = files.map((file) => json<{ firstStartTime: string }>(file).firstStartTime);
+  const history = join(folder, "history.jsonl");
+  if (existsSync(history)) {
+    const { value } = lines(history, Buffer.allocUnsafe(1 << 16)).next();
+    try {
+      times.push(iso((JSON.parse(String(value)) as { timestamp: number }).timestamp));
+    } catch {} // Empty, or damaged.
+  }
+  return Math.min(...times.map((t) => Date.parse(t ?? "")).filter((t) => t > 0));
+}
+
+/**
+ * The moment before which Claude Code has deleted sessions, or null if nothing shows that it has.
+ * It has when it ran here well before the oldest session it could still have. A new computer has
+ * no older sessions either, but it didn't run Claude Code before then.
+ */
+export function deletedBefore(roots: string[], home: string, kept: Claude[], now = Date.now()): string | null {
+  const folders = roots.map((root) => dirname(root));
+  const days = Math.min(...folders.map((folder) => json<{ cleanupPeriodDays: number }>(join(folder, "settings.json")).cleanupPeriodDays ?? KEPT_DAYS));
+  // The setting may have been raised after sessions were deleted, so what is left counts too.
+  const oldest = kept.reduce((least, c) => Math.min(least, Date.parse(c.end)), Infinity);
+  const since = Math.max(now - days * DAY, oldest === Infinity ? 0 : oldest);
+  return Math.min(...folders.map((folder) => firstRun(folder, home))) < since - 14 * DAY ? iso(since) : null;
 }
 
 export type Transcript = { root: string; name: string; size: number };

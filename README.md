@@ -31,7 +31,7 @@ It never changes these files. An agent that two tools recorded is counted once. 
 joins the agent that was working in the same folder at the time.
 
 Tools delete old sessions, so a map can only show what is left. Claude Code keeps 30 days unless you
-raise `cleanupPeriodDays` in `~/.claude/settings.json`.
+raise `cleanupPeriodDays` in `~/.claude/settings.json`. When it has deleted some of yours, the map says so.
 
 ## Commands
 

@@ -14,7 +14,7 @@ export type SwarmMap = {
   start: string;
   /** How many weeks the map covers. */
   weeks: number;
-  /** Weeks before this one are missing a lot of records. 0 means none are known to be. */
+  /** Weeks before this one are missing sessions that a tool had deleted. 0 means none are known to be. */
   partialBefore: number;
   computers: Computer[];
   /** One entry per agent in each list. An agent always comes after the one that started it. */

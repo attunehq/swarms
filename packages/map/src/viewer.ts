@@ -333,7 +333,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     for (const i of all) if (on.computer < 0 || computer[i] === on.computer) perWeek[week[i]!]![model[i]!]!++;
     const most = Math.max(5, ...perWeek.map((v) => v.reduce((a, b) => a + b)));
     const wide = (width - left) / map.weeks;
-    const partial = on.computer <= 0 ? map.partialBefore * wide : 0;
+    const partial = on.computer < 0 ? map.partialBefore * wide : 0;
     missing.hidden = partial === 0;
     const y = (v: number) => (height - below) * (1 - (v / most) * (partial ? 0.86 : 0.96));
     const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((n) => most / n <= 5) ?? 100_000;

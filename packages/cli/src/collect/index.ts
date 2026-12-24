@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { hostname, platform } from "node:os";
 import { emptyRows, type Mail, type Records } from "../records.ts";
-import { claudeFolders, fromTranscripts, listTranscripts, type Transcript } from "./claude.ts";
+import { claudeFolders, deletedBefore, fromTranscripts, listTranscripts, type Transcript } from "./claude.ts";
 import { codexFolder, codexStore } from "./codex.ts";
 import { geminiStore } from "./gemini.ts";
 import { run, threads } from "./jobs.ts";
@@ -27,6 +27,7 @@ export function share(files: Transcript[], groups: number): Transcript[][] {
 /** Reads every tool on its own, so one that changed its format can't hide the others. */
 export async function collect(home: string, env: NodeJS.ProcessEnv, progress: (fraction: number) => void = () => {}): Promise<Collected> {
   const rows = emptyRows();
+  let deleted: string | null = null;
   // Not push(...mail), which fails for a list with more items than a call can have arguments.
   const add = (mail: Mail[]) => {
     for (const m of mail) rows.mail.push(m);
@@ -52,6 +53,7 @@ export async function collect(home: string, env: NodeJS.ProcessEnv, progress: (f
     const { mail, ...rest } = fromTranscripts(parts.flatMap((part) => part.read));
     skipped("Claude Code", parts.reduce((n, part) => n + part.unread, 0));
     rows.claude = rest.claude;
+    deleted = deletedBefore(claude, home, rows.claude);
     add(mail);
   });
   const t3 = t3Store(home, env);
@@ -78,5 +80,5 @@ export async function collect(home: string, env: NodeJS.ProcessEnv, progress: (f
 
   const os = platform();
   const id = createHash("sha256").update(`${hostname()}\n${home}`).digest("hex").slice(0, 16);
-  return { records: { v: 1, id, computer: os === "darwin" ? "mac" : os === "win32" ? "windows" : "linux", rows }, found, problems };
+  return { records: { v: 1, id, computer: os === "darwin" ? "mac" : os === "win32" ? "windows" : "linux", rows, deletedBefore: deleted }, found, problems };
 }
