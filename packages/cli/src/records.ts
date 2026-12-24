@@ -83,4 +83,11 @@ export type Rows = { threads: Thread[]; tasks: Task[]; codex: Codex[]; claude: C
 export const emptyRows = (): Rows => ({ threads: [], tasks: [], codex: [], claude: [], gemini: [], mail: [] });
 
 /** One computer's records, as `swarms export` writes them. */
-export type Records = { v: 1; id: string; computer: Computer; rows: Rows };
+export type Records = {
+  v: 1;
+  id: string;
+  computer: Computer;
+  rows: Rows;
+  /** Sessions that ended before this moment had been deleted. Null when there's no sign of any; older exports don't say. */
+  deletedBefore?: string | null;
+};

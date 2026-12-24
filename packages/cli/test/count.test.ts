@@ -142,6 +142,18 @@ describe("the map made from a count", () => {
     assert.deepEqual([map.start, map.weeks, map.computers], ["2026-09-28", 3, ["mac", "windows"]]);
     assert.deepEqual([map.agents.parent.filter((p) => p < 0).length, map.agents.messages.reduce((a, b) => a + b), map.links.map((l) => l[2])], [3, 5, [3]]);
   });
+  test("says which weeks are missing deleted sessions, and nothing when none were", () => {
+    const partial = (deletedBefore: string | null, from = "0000-01-01") => toMap({ ...counted, deletedBefore: deletedBefore && Date.parse(`${deletedBefore}T12:00:00`) } as typeof counted, { from, to: "9999-12-31" }, "").map.partialBefore;
+    // The map's weeks start on September 28, October 5, and October 12.
+    assert.deepEqual([null, "2026-09-01", "2026-09-29", "2026-10-05", "2026-10-06", "2026-12-01"].map((d) => partial(d)), [0, 1, 1, 1, 2, 2]);
+    assert.equal(partial("2026-10-01", "2026-10-02"), 0);
+  });
+  test("a computer that is new doesn't make the others' weeks look incomplete", () => {
+    const old = records({ claude: [claude("a", { t: at(0) })] });
+    const fresh = { ...records({ claude: [1, 2, 3].map((n) => claude(`n${n}`, { t: at(40_000 + n) })) }, "two"), deletedBefore: null };
+    assert.equal(toMap(count([old, fresh]), everything, "").map.partialBefore, 0);
+    assert.equal(toMap(count([{ ...old, deletedBefore: at(20_160) }, fresh]), everything, "").map.partialBefore, 3);
+  });
   test("keeps the part of a swarm that is in range", () => {
     const later = within(counted, { from: "2026-10-02", to: "9999-12-31" });
     assert.deepEqual(later.map((a) => [a.id, a.parent, a.title]), [["k", null, "SECRET-title"], ["z", null, "title of z"]]);

@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { after, before, describe, test } from "node:test";
 import { pathToFileURL } from "node:url";
 import { zstdCompressSync } from "node:zlib";
-import { fromPerson, fromTranscripts, isPrompt } from "../src/collect/claude.ts";
+import { deletedBefore, fromPerson, fromTranscripts, isPrompt } from "../src/collect/claude.ts";
 import { didWork, promptTimes } from "../src/collect/codex.ts";
 import { protobufInt } from "../src/collect/gemini.ts";
 import { collect, share, type Collected } from "../src/collect/index.ts";
@@ -97,6 +97,31 @@ test("finds a nested number in a protobuf message", () => {
 test("files are shared out evenly", () => {
   const groups = share([9, 1, 1, 8, 1, 2].map((size, i) => ({ root: "", name: String(i), size })), 3);
   assert.deepEqual(groups.map((g) => g.reduce((n, f) => n + f.size, 0)).toSorted(), [5, 8, 9]);
+});
+
+test("tells sessions Claude Code deleted from ones that never were", () => {
+  const home = mkdtempSync(join(tmpdir(), "swarms-"));
+  const folder = join(home, ".claude");
+  mkdirSync(folder);
+  const now = Date.parse("2026-12-24T12:00:00.000Z");
+  const session = (end: string) => ({ id: "s", t: end, end, kind: "session" as const, session: "s", parent: null, model: null, cwd: null, project: null, title: null, entry: "cli", worked: true, helper: false });
+  const deleted = (first: string | null, oldest: string | null, settings: object = {}) => {
+    writeFileSync(join(home, ".claude.json"), JSON.stringify(first ? { firstStartTime: first } : {}));
+    writeFileSync(join(folder, "settings.json"), JSON.stringify(settings));
+    return deletedBefore([join(folder, "projects")], home, oldest ? [session(oldest)] : [], now)?.slice(0, 10) ?? null;
+  };
+  const keep = { cleanupPeriodDays: 3650 };
+  assert.equal(deleted("2026-01-23T00:00:00.000Z", "2026-11-25T00:00:00.000Z"), "2026-11-25");
+  assert.equal(deleted("2026-01-23T00:00:00.000Z", null), "2026-11-24"); // All of them were.
+  assert.equal(deleted("2026-01-23T00:00:00.000Z", "2026-03-01T00:00:00.000Z"), "2026-11-24"); // One old one was left.
+  assert.equal(deleted("2026-01-23T00:00:00.000Z", "2026-09-09T00:00:00.000Z", keep), "2026-09-09"); // Raised too late for some.
+  assert.equal(deleted("2026-01-23T00:00:00.000Z", "2026-01-24T00:00:00.000Z", keep), null);
+  assert.equal(deleted("2026-12-01T00:00:00.000Z", "2026-12-01T00:00:00.000Z"), null); // A new computer.
+  assert.equal(deleted(null, "2026-12-01T00:00:00.000Z"), null);
+  // The list of prompts says when, in case the settings don't.
+  writeFileSync(join(folder, "history.jsonl"), `${JSON.stringify({ display: "x", timestamp: Date.parse("2026-02-05T00:00:00.000Z") })}\n{"cut`);
+  assert.equal(deleted(null, "2026-12-01T00:00:00.000Z"), "2026-12-01");
+  rmSync(home, { recursive: true, force: true });
 });
 
 describe("reading a computer", () => {

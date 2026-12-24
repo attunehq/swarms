@@ -21,7 +21,7 @@ export type Agent = {
   grouped: boolean;
 };
 export type Delivery = { to: string; from: string | null; day: string; n: number };
-export type Count = { computers: Computer[]; agents: Map<string, Agent>; mail: Delivery[]; leftOut: Map<string, number> };
+export type Count = { computers: Computer[]; /** The latest moment before which some computer had deleted sessions. */ deletedBefore: number | null; agents: Map<string, Agent>; mail: Delivery[]; leftOut: Map<string, number> };
 
 const HOUR = 3_600_000;
 
@@ -79,7 +79,8 @@ export function count(all: Records[]): Count {
   }
   for (const a of agents.values()) a.project = agents.get(a.center)!.project;
 
-  return { computers: all.map((r) => r.computer), agents, mail: deliveries(all, agents), leftOut };
+  const deleted = all.flatMap((r) => (r.deletedBefore ? [Date.parse(r.deletedBefore)] : []));
+  return { computers: all.map((r) => r.computer), deletedBefore: deleted.length > 0 ? Math.max(...deleted) : null, agents, mail: deliveries(all, agents), leftOut };
 }
 
 /** Someone who copies their sessions between computers has the same messages on each, so the fullest copy counts. */

@@ -87,12 +87,15 @@ export function toMap(count: Count, range: Range, name: string): { map: SwarmMap
   }
 
   const weeks = 1 - least(order, (a) => -week(a));
+  // Weeks are whole, so the one in which the deleting stopped is incomplete too.
+  const deleted = count.deletedBefore === null ? null : day(count.deletedBefore);
+  const partialBefore = deleted === null || deleted <= range.from ? 0 : Math.min(weeks - 1, Math.max(1, Math.ceil((dayNumber(deleted) - start) / 7)));
   const map: SwarmMap = {
     v: 1,
     name,
     start: new Date(start * DAY).toISOString().slice(0, 10),
     weeks,
-    partialBefore: partialBefore(order, computers[0]!, week),
+    partialBefore,
     computers: computers.map((c) => count.computers[c]!),
     agents: {
       parent: order.map((a) => (a.parent ? at.get(a.parent)! : -1)),
@@ -110,11 +113,3 @@ export function toMap(count: Count, range: Range, name: string): { map: SwarmMap
 }
 
 const least = (agents: Agent[], of: (a: Agent) => number) => agents.reduce((min, a) => Math.min(min, of(a)), Infinity);
-
-/**
- * Tools delete old sessions, so a map can seem to show someone barely starting. When the computer
- * with the most agents has records from later than another does, the weeks before are incomplete.
- */
-function partialBefore(agents: Agent[], busiest: number, week: (a: Agent) => number): number {
-  return least(agents.filter((a) => a.computer === busiest), week);
-}
