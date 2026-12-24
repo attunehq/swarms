@@ -1,7 +1,7 @@
 // Pictures of a map for places that can't show the page: link previews, and a poster to post.
 import { MODELS } from "./format.ts";
 import { DARK, EVERYTHING, FONT, paint, type Canvas2D, type Scene } from "./paint.ts";
-import { facts, highlights, plural, sentence, spoke, type Facts } from "./words.ts";
+import { facts, highlights, large, legend, sentence, spoke, who, type Facts } from "./words.ts";
 
 export type Picture = { width: number; height: number; draw: (g: Canvas2D) => void };
 export const SITE = "swarms.attune.inc";
@@ -24,16 +24,62 @@ function largest(g: Canvas2D, text: string, weight: number, size: number, width:
   return fitted;
 }
 
-/** "One Sam," and "40 coding agents", for people who have never heard of any of this. */
-const who = (s: Scene, f: Facts) => [...(s.map.name ? [`One ${s.map.name},`] : []), plural(f.agents, "coding agent")];
+/** From this many agents, the number is what surprises people, so it leads. */
+const NUMBER_LEADS = 100_000;
 
-/** The one thing to read, and the smaller facts that are left. */
-function story(s: Scene, f: Facts): { hook: string; rest: [label: string, value: string][] } {
-  const rest = highlights(s.map, f);
+/** The lines to read, biggest where they matter most, and the smaller facts that are left. */
+type Line = { text: string; weight: number; size: number; /** Room above it. */ gap?: number };
+type Story = { lines: Line[]; rest: [label: string, value: string][] };
+
+/** `tall` is for the poster, which has the width for "One Sam, 40 coding agents" in one line. */
+function story(g: Canvas2D, s: Scene, f: Facts, width: number, tall: boolean): Story {
+  const more = highlights(f);
   const said = sentence(spoke(f)).slice(0, -1);
-  if (said || rest.length === 0) return { hook: said, rest };
-  const [label, value] = rest[0]!;
-  return { hook: `${label}: ${value}`, rest: rest.slice(1) };
+  const [intro, count] = [who(s.map), `${large(f.agents)} coding ${f.agents === 1 ? "agent" : "agents"}`];
+  // A name too long for one line of the wide picture gets several, smaller.
+  g.font = `700 54px ${FONT}`;
+  const long = !tall && g.measureText(`${intro},`).width > width;
+  const small = tall ? 132 : long ? 62 : 82;
+  const broken = (text: string) => {
+    g.font = `700 ${small}px ${FONT}`;
+    return long ? wrap(g, text, width) : [text];
+  };
+  if (f.agents >= NUMBER_LEADS) {
+    const after = tall ? 100 : 112;
+    const opening = intro ? broken(intro) : [];
+    g.font = `700 ${after}px ${FONT}`;
+    return {
+      lines: [
+        ...opening.map((text) => ({ text, weight: 700, size: small })),
+        { text: large(f.agents), weight: 800, size: tall ? 252 : 196, gap: 0 },
+        { text: "coding agents", weight: 800, size: tall ? 160 : 124, gap: 0 },
+        ...wrap(g, said, width).filter(Boolean).map((text, i) => ({ text, weight: 700, size: after, gap: i > 0 ? 0 : tall ? 42 : 56 })),
+      ],
+      rest: [...legend(s.map), ...more],
+    };
+  }
+  let hook = said;
+  if (!hook && more.length > 0) {
+    const [label, value] = more.shift()!;
+    hook = `${label}: ${value}`;
+  }
+  const rest = [...legend(s.map), ...more];
+  if (!hook) {
+    // Nothing leads, so both lines are as big as the longer one can be.
+    const lines = [...(intro ? [`${intro},`] : []), count];
+    const size = Math.min(...lines.map((text) => largest(g, text, 800, tall ? 252 : 196, width)));
+    return { lines: lines.map((text) => ({ text, weight: 800, size })), rest };
+  }
+  const opening = [intro, count].filter(Boolean).join(", ");
+  g.font = `700 88px ${FONT}`;
+  const together = tall && g.measureText(opening).width <= width;
+  const big = tall ? (together ? 252 : 220) : 196;
+  const first = together ? [opening] : [...(intro ? broken(`${intro},`) : []), count];
+  g.font = `800 ${big}px ${FONT}`;
+  return {
+    lines: [...first.map((text) => ({ text, weight: 700, size: tall && !together ? 100 : small })), ...wrap(g, hook, width).map((text) => ({ text, weight: 800, size: big }))],
+    rest,
+  };
 }
 
 /** Which color is which model, ending at a point on the right. */
@@ -54,22 +100,17 @@ function models(g: Canvas2D, f: Facts, right: number, y: number, size: number): 
   }
 }
 
-type Block = { x: number; y: number; width: number; small: number; big: number };
-/** Writes in the block of color: who, then the hook as big as it goes. Without a hook, who is the big part. */
-function tell(g: Canvas2D, who: string[], hook: string, { x, y, width, small, big }: Block): void {
+/** Writes the lines in the block of color. */
+function tell(g: Canvas2D, lines: Line[], x: number, top: number, width: number): void {
   g.fillStyle = DARK.bg;
   g.textAlign = "left";
-  // Every line has its own place whatever its length, so a long name can't push the rest out.
-  const put = (line: string, weight: number, size: number) => {
-    y += size * 0.98;
-    const fitted = largest(g, line, weight, size, width);
-    g.fillText(line, x - fitted * 0.03, y - (size - fitted) * 0.35);
-  };
-  for (const line of who) put(line, hook ? 700 : 800, hook ? small : big);
-  if (!hook) return;
-  y += small * 0.12;
-  g.font = `800 ${big}px ${FONT}`;
-  for (const line of wrap(g, hook, width)) put(line, 800, big);
+  let y = top;
+  lines.forEach(({ text, weight, size, gap }, i) => {
+    // Every line has its own place whatever its length, so a long name can't push the rest out.
+    y += size * 0.98 + (gap ?? (i > 0 && lines[i - 1]!.size !== size ? lines[i - 1]!.size * 0.12 : 0));
+    const fitted = largest(g, text, weight, size, width);
+    g.fillText(text, x - fitted * 0.03, y - (size - fitted) * 0.35);
+  });
 }
 
 /**
@@ -77,33 +118,37 @@ function tell(g: Canvas2D, who: string[], hook: string, { x, y, width, small, bi
  * top, and their messages run down out of it.
  */
 export function poster(s: Scene): Picture {
-  const [width, height, margin, block] = [2160, 2700, 104, 830];
+  const [width, height, margin] = [2160, 2700, 104];
   return {
     width,
     height,
     draw(g) {
       const f = facts(s.map);
-      const { hook, rest } = story(s, f);
+      const { lines, rest } = story(g, s, f, width - margin * 2, true);
+      // A team's block ends in teeth, one for each circle, and the messages run out of those.
+      const teeth = s.map.whole?.team && f.messages > 0 ? 60 : 0;
+      const block = teeth && f.agents < NUMBER_LEADS ? 770 : 830;
       g.fillStyle = DARK.bg;
       g.fillRect(0, 0, width, height);
 
       const [wide, tall] = [s.box.x1 - s.box.x0, s.box.y1 - s.box.y0];
-      const [top, bottom] = [block + 130, 2470];
+      const [top, bottom] = [block + teeth + 130, 2470];
       const scale = Math.min((width - 80) / wide, (bottom - top) / tall);
       const down = (bottom - top - tall * scale) / 2;
-      paint(g, s, { width, height, scale, middle: width / 2, top: top + down, bar: block, barWidth: Math.min(width * 0.8, wide * scale), weight: 2.1, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
+      paint(g, s, { width, height, scale, middle: width / 2, top: top + down, bar: block + teeth, barWidth: teeth ? width - margin * 2 : Math.min(width * 0.8, wide * scale), weight: 2.1, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
 
       g.fillStyle = DARK.person;
       g.fillRect(0, 0, width, block);
-      tell(g, hook ? [who(s, f).join(" ")] : who(s, f), hook, { x: margin, y: hook ? 84 : 120, width: width - margin * 2, small: 132, big: 252 });
+      if (teeth) for (const [from, to] of s.teeth) g.fillRect(margin + from * (width - margin * 2), block - 1, (to - from) * (width - margin * 2), teeth + 1);
+      tell(g, lines, margin, 84, width - margin * 2);
 
-      rest.forEach(([label, value], i) => {
+      rest.slice(0, 2).forEach(([label, value], i) => {
         const x = margin + i * 470;
         g.textAlign = "left";
         g.font = `500 44px ${FONT}`;
         g.fillStyle = DARK.dim;
         g.fillText(label, x, 2536);
-        g.font = `700 60px ${FONT}`;
+        largest(g, value, 700, 60, 440);
         g.fillStyle = DARK.ink;
         g.fillText(value, x, 2614);
       });
@@ -127,25 +172,28 @@ export function card(s: Scene): Picture {
     height,
     draw(g) {
       const f = facts(s.map);
-      const { hook } = story(s, f);
+      const { lines } = story(g, s, f, block - margin * 2, false);
+      const teeth = s.map.whole?.team && f.messages > 0 ? 36 : 0;
       g.fillStyle = DARK.bg;
       g.fillRect(0, 0, width, height);
 
       // Turned a quarter, so what is down in the map goes right.
       const [wide, tall] = [s.box.x1 - s.box.x0, s.box.y1 - s.box.y0];
       const room = width - block;
-      const [top, bottom] = [130, room - 40];
+      const [top, bottom] = [130 + teeth, room - 40];
       const scale = Math.min((height - 60) / wide, (bottom - top) / tall);
       const down = (bottom - top - tall * scale) / 2;
       g.save();
       g.translate(block, height);
       g.rotate(-Math.PI / 2);
-      paint(g, s, { width: height, height: room, scale, middle: height / 2, top: top + down, bar: 0, barWidth: Math.min(height * 0.86, wide * scale), weight: 1.7, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
+      paint(g, s, { width: height, height: room, scale, middle: height / 2, top: top + down, bar: teeth, barWidth: teeth ? height - 80 : Math.min(height * 0.86, wide * scale), weight: 1.7, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
+      g.fillStyle = DARK.person;
+      if (teeth) for (const [from, to] of s.teeth) g.fillRect(40 + from * (height - 80), -1, (to - from) * (height - 80), teeth + 1);
       g.restore();
 
       g.fillStyle = DARK.person;
       g.fillRect(0, 0, block, height);
-      tell(g, who(s, f), hook, { x: margin, y: 62, width: block - margin * 2, small: 82, big: 196 });
+      tell(g, lines, margin, 62, block - margin * 2);
       g.font = `700 54px ${FONT}`;
       g.fillStyle = DARK.bg;
       g.fillText(SITE, margin, height - 76);

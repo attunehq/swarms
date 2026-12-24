@@ -29,6 +29,13 @@ try {
   assert.match(readFileSync(join(home, ".swarms", "map.html"), "utf8"), /"messages":\[1\]/);
   assert.throws(() => run("--from 2020-01-01 --to 2020-01-02"), "there is nothing to draw in that range");
   assert.throws(() => run("publish"), "publishing asks first, and here nobody can answer");
+  mkdirSync(join(folder, "our team"));
+  writeFileSync(join(folder, "our team", "sam.json"), JSON.stringify(map));
+  writeFileSync(join(folder, "our team", "ada.json"), JSON.stringify({ ...map, name: "Ada", agents: { ...map.agents, messages: [7] } }));
+  const team = JSON.parse(run('team "our team" --json --name Acme')) as SwarmMap;
+  assert.deepEqual([team.name, team.whole?.team?.people, team.whole?.messages], ["Acme", 2, 8]);
+  run('team "our team" --no-open');
+  assert.match(readFileSync(join(home, ".swarms", "team.html"), "utf8"), /"redo":"npx agent-swarms team \\"[^"]*our team\\""/);
   console.log("The packed command works.");
 } finally {
   rmSync(folder, { recursive: true, force: true });

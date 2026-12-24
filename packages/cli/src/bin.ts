@@ -1,18 +1,19 @@
 // The command. In the package, start.js runs this once it knows that this Node can.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { facts, InvalidMap, layOut, LIMITS, makeup, nameProblem, number, parseMap, plural, spoke, type SwarmMap } from "@swarms/map";
+import { facts, large, layOut, makeup, nameProblem, parseMap, plural, spoke, thin, who, type SwarmMap } from "@swarms/map";
 import { collect } from "./collect/index.ts";
 import { isWorker } from "./collect/jobs.ts";
 import { count, type Count } from "./count.ts";
-import { toMap, type Range } from "./graph.ts";
+import { toMap, type Names, type Range } from "./graph.ts";
 import { emptyRows, type Records } from "./records.ts";
 import { day } from "./collect/shared.ts";
 import { FOLDER, lastName, publish, remove, SITE, SiteError, writePrivate } from "./site.ts";
+import { team, TeamProblem } from "./team.ts";
 
 declare const VERSION: string | undefined;
 
@@ -22,13 +23,15 @@ const HELP = `See every coding agent you've run as one map.
   npx agent-swarms publish         Publish your map and get a link to share
   npx agent-swarms delete <link>   Take a published map down
   npx agent-swarms export <file>   Save this computer's records, to combine on another
+  npx agent-swarms team <folder>   Draw one map of a whole team, from a file each person
+                                   makes with: npx agent-swarms --json > sam.json
 
 Options
-  --name <name>      What to call you on the map, like "One Sam, 1,204 agents"
+  --name <name>      What to call you or your team on the map, like "One Sam, 1,204 agents"
   --with <file>      Add another computer's export. Use it once for each computer
   --from <date>      Leave out agents that started before this day, like 2026-10-01
   --to <date>        Leave out agents that started after this day
-  --json             Print exactly what publishing would upload, and stop
+  --json             Print the map, which has no names in it but the one you give, and stop
   --no-open          Don't open anything in a browser
   --yes              Publish without asking first
   --version, --help
@@ -131,16 +134,37 @@ function summary(map: SwarmMap, counted: Count): string {
   return `${plural(f.agents, "agent")}: ${makeup(f)}. ${messages}${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
 }
 
-async function pickName(given: string | undefined, askFor: boolean): Promise<string> {
+function teamSummary(map: SwarmMap): string {
+  const f = facts(map);
+  const messages = f.messages > 0 ? ` Together they sent them ${plural(f.messages, "message")}${spoke(f) ? `, and ${spoke(f)}` : ""}.` : "";
+  return `${who(map)}, ${plural(f.agents, "agent")}: ${makeup(f)}.${messages}`;
+}
+
+/** Says how many agents a dot stands for, when it is more than one. */
+const sampled = (map: SwarmMap) => (map.whole && map.whole.each > 1 ? ` Each dot stands for about ${large(map.whole.each)} agents.` : "");
+
+/** The command that publishes this map, for the page to show, or null if there's no short one that works from any folder. */
+function again(paths: string[], name: string): string | null {
+  const quote = (text: string) => (/^[\w./:@+-]+$/.test(text) ? text : `"${text}"`);
+  let full = [...new Set(paths.map((path) => resolve(path)))];
+  // A shell turns *.json into every file's name.
+  const folder = dirname(full[0]!);
+  if (full.length > 3 && full.every((path) => dirname(path) === folder) && readdirSync(folder).filter((file) => /\.json$/i.test(file)).length === full.length) full = [folder];
+  if (full.length > 3 || full.some((path) => /["$`!%\n]/.test(path))) return null;
+  return ["npx agent-swarms team", ...full.map(quote), ...(name ? ["--name", quote(name)] : [])].join(" ");
+}
+
+async function pickName(given: string | undefined, askFor: boolean, whose: "you" | "team" = "you"): Promise<string> {
   if (given !== undefined) {
     const problem = nameProblem(given);
     if (problem) throw new Problem(`--name won't work: ${problem}.`);
     return given;
   }
   if (!askFor) return "";
-  const last = lastName();
+  const last = whose === "you" ? lastName() : "";
+  const what = whose === "you" ? "Name to show on your map" : "Your team's name, to show on the map";
   for (;;) {
-    const answer = await ask(last ? `Name to show on your map [${last}], or - for none: ` : "Name to show on your map, or Enter for none: ");
+    const answer = await ask(last ? `${what} [${last}], or - for none: ` : `${what}, or Enter for none: `);
     const name = answer === "-" ? "" : answer || last;
     const problem = nameProblem(name);
     if (!problem) return name;
@@ -149,12 +173,7 @@ async function pickName(given: string | undefined, askFor: boolean): Promise<str
 }
 
 async function send(map: SwarmMap, values: Values): Promise<void> {
-  try {
-    parseMap(map); // The site makes the same check. Here it can say what to do.
-  } catch (error) {
-    if (error instanceof InvalidMap && map.agents.parent.length > LIMITS.agents) throw new Problem(`The site takes maps of up to ${number(LIMITS.agents)} agents. Use --from to leave out older ones.`);
-    throw error;
-  }
+  parseMap(map); // The site makes the same check, so failing it here is a bug to report.
   if (process.stderr.isTTY) process.stderr.write("Publishing…");
   const url = await publish(map).finally(() => process.stderr.isTTY && process.stderr.write("\r\x1b[K"));
   say("Published. Anyone with this link can see it:");
@@ -164,11 +183,55 @@ async function send(map: SwarmMap, values: Values): Promise<void> {
   if (!values["no-open"]) open(`${url}#mine`);
 }
 
+/** Saves the map as a page on this computer and opens it. `redo` is the command that publishes it. */
+function show(map: SwarmMap, names: Names | null, redo: string | null, values: Values): void {
+  mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
+  const file = join(FOLDER, map.whole?.team ? "team.html" : "map.html");
+  // In the source folder the built page is next door; in the package it is beside this file.
+  const template = readFileSync(new URL(import.meta.url.endsWith(".ts") ? "../dist/page.html" : "./page.html", import.meta.url), "utf8");
+  const data = JSON.stringify({ map, names, layout: layOut(map), redo }).replaceAll("<", "\\u003c");
+  writePrivate(file, template.replace("/*DATA*/", () => data));
+  say(`${map.whole?.team ? "The" : "Your"} map is at ${file}`);
+  if (!values["no-open"]) open(file);
+}
+
+async function offer(map: SwarmMap, values: Values): Promise<void> {
+  if (!values.yes) {
+    say(`\nPublishing puts the dots, lines, and colors at ${SITE.replace("https://", "")}, where anyone with the link can see them.`);
+    say(map.whole?.team ? "It says how many people there are and how much each circle's people did, but not who they are." : "No prompts, titles, project names, or folder names are uploaded.");
+    if (!/^y(es)?$/i.test(await ask("Publish it? [y/N] "))) return say("Not published.");
+  }
+  await send(map, values);
+}
+
+async function drawTeam(paths: string[], values: Values): Promise<void> {
+  if (paths.length === 0) throw new Problem("Which files? Put everyone's in a folder and run npx agent-swarms team <folder>.\nEach person makes theirs with: npx agent-swarms --json > sam.json");
+  for (const key of ["from", "to"] as const) if (values[key] !== undefined) throw new Problem(`--${key} doesn't work here. Each person can use it when they make their own file.`);
+  if (values.with.length > 0) throw new Problem("--with adds your own computers. For more people, add their files to the folder.");
+  await pickName(values.name, false);
+  let shown = -1;
+  const progress = (fraction: number) => {
+    const percent = Math.floor(fraction * 100);
+    if (process.stderr.isTTY && percent !== shown) process.stderr.write(`\r\x1b[K${percent < 100 ? `Reading everyone's files… ${percent}%` : ""}`);
+    shown = percent;
+  };
+  const { map: unnamed, notes } = team(paths, "", progress);
+  for (const note of notes) say(`! ${note}`);
+  const name = await pickName(values.name, interactive && !values.yes && !values.json, "team");
+  const map = { ...unnamed, name };
+  if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
+  say(teamSummary(map) + sampled(map));
+  show(map, null, again(paths, name), values);
+  if (!interactive && !values.yes) return say("\nTo get a link you can share, run this again with --yes.");
+  await offer(map, values);
+}
+
 async function main(): Promise<void> {
   const { values, positionals } = options();
   if (values.help) return void process.stdout.write(HELP);
   if (values.version) return void process.stdout.write(`${typeof VERSION === "undefined" ? "dev" : VERSION}\n`);
   const [command, target, ...extra] = positionals;
+  if (command === "team") return drawTeam(positionals.slice(1), values);
   const takesTarget = command === "delete" || command === "export";
   if ((command && !takesTarget && command !== "publish") || extra.length > 0 || (target && !takesTarget)) throw new Problem(`There's no "${positionals.join(" ")}" command. Run npx agent-swarms --help to see them all.`);
 
@@ -203,35 +266,26 @@ async function main(): Promise<void> {
   if (!ran.some((d) => d >= days.from && d <= days.to)) throw new Problem(`No agents started in that range. Yours run from ${ran[0]} to ${ran.at(-1)}.`);
 
   // Asked before drawing, so the page and its picture have the name whether or not it's published.
-  const { map, names } = toMap(counted, days, await pickName(values.name, interactive && !values.yes && !values.json));
-  if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
-  say(summary(map, counted));
+  const { map: all, names: every } = toMap(counted, days, await pickName(values.name, interactive && !values.yes && !values.json));
+  if (values.json) return void process.stdout.write(`${JSON.stringify(all)}\n`);
+  const { map, from } = thin(all);
+  // Titles go by agent, and each dot is now some agent's.
+  const names = { ...every, titles: Object.fromEntries(from.flatMap((agent, dot) => (agent in every.titles ? [[dot, every.titles[agent]!]] : []))) };
+  say(summary(map, counted) + sampled(map));
 
   if (command !== "publish") {
-    mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
-    const file = join(FOLDER, "map.html");
-    // In the source folder the built page is next door; in the package it is beside this file.
-    const template = readFileSync(new URL(import.meta.url.endsWith(".ts") ? "../dist/page.html" : "./page.html", import.meta.url), "utf8");
-    const data = JSON.stringify({ map, names, layout: layOut(map) }).replaceAll("<", "\\u003c");
-    writePrivate(file, template.replace("/*DATA*/", () => data));
-    say(`Your map is at ${file}`);
-    if (!values["no-open"]) open(file);
+    show(map, names, "npx agent-swarms publish", values);
     const tip = keepingTip();
     if (tip) say(`\n${tip}`);
     if (!interactive && !map.name) say('\nTo put a name on it, add --name "Sam".');
     if (!interactive && !values.yes) return say("\nTo get a link you can share: npx agent-swarms publish");
   }
-  if (!values.yes) {
-    say(`\nPublishing puts the dots, lines, and colors at ${SITE.replace("https://", "")}, where anyone with the link can see them.`);
-    say("No prompts, titles, project names, or folder names are uploaded.");
-    if (!/^y(es)?$/i.test(await ask("Publish it? [y/N] "))) return say("Not published.");
-  }
-  await send(map, values);
+  await offer(map, values);
 }
 
 if (!isWorker) {
   main().catch((error: unknown) => {
-    const expected = error instanceof Problem || error instanceof SiteError;
+    const expected = error instanceof Problem || error instanceof SiteError || error instanceof TeamProblem;
     say(expected ? error.message : `Something went wrong. Please report it at https://github.com/attunehq/swarms/issues\n\n${(error instanceof Error ? error.stack! : String(error)).replaceAll(homedir(), "~")}`);
     process.exitCode = 1;
   });

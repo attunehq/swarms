@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
-import { computerNames, DARK, facts, headline, highlights, InvalidMap, layOut, lead, LIGHT, LIMITS, nameProblem, parseMap, plural, spoke, type SwarmMap } from "../src/index.ts";
+import { computerNames, DARK, facts, headline, highlights, InvalidMap, large, layOut, lead, LIGHT, LIMITS, nameProblem, parseMap, spoke, type SwarmMap } from "../src/index.ts";
 import { alone, sample } from "./sample.ts";
 
 describe("a map from a stranger", () => {
@@ -76,15 +76,14 @@ test("the words about a map", () => {
   const said = (agents: number, messaged: number) => spoke({ ...facts(map), agents, messaged });
   assert.deepEqual([said(100, 10), said(1000, 1), said(3, 3), said(100, 95), said(5, 0), said(1, 1)], ["never spoke to 90% of them", "never spoke to 99% of them", "spoke to every one of them", "", "", ""]);
   // A center that only holds an automation's separate runs isn't the biggest swarm.
-  const [label, biggest] = highlights({ ...map, grouped: [] })[0]!;
-  assert.deepEqual([label, highlights(map).some(([l]) => l === "Busiest week"), biggest], ["Biggest swarm", true, plural(Math.max(...facts(map).swarmSizes.values()), "agent")]);
-  const largest = [...facts(map).swarmSizes].sort((a, b) => b[1] - a[1])[0]![0];
-  assert.ok(!highlights({ ...map, grouped: [largest] }).some(([, value]) => value === biggest));
+  assert.deepEqual(highlights(facts({ ...map, grouped: [] })), [["Biggest swarm", "4 agents"], ["Busiest week", "2 agents"]]);
+  assert.deepEqual(highlights(facts(map)), [["Busiest week", "2 agents"]]);
   assert.equal(headline({ ...alone(1), name: "" }), "1 agent");
   assert.equal(lead(map), "Every coding agent still on record from 3 weeks on two computers: 1 swarm, and 2 agents that worked alone. A swarm is an agent and everything it started. Much of what ran before October 12 is missing.");
   assert.deepEqual(computerNames({ ...map, computers: ["mac", "windows", "mac"] }), ["Mac 1", "Windows PC", "Mac 2"]);
   const f = facts(map);
-  assert.deepEqual([f.messages, f.messaged, f.byModel, [...f.swarmSizes]], [5, 2, [2, 2, 1, 1], [[0, 4], [4, 1], [5, 1]]]);
+  assert.deepEqual([f.messages, f.messaged, f.byModel, f.bands.map((b) => b.swarms)], [5, 2, [2, 2, 1, 1], [2, 1, 0, 0, 0]]);
+  assert.deepEqual([999_999, 1_000_000, 1_850_000, 23_400_000, 412_000_000, 2_340_000_000].map(large), ["999,999", "1 million", "1.8 million", "23.4 million", "412 million", "2.3 billion"]);
 });
 
 // Pictures take their colors from paint.ts, and pages from the stylesheet.

@@ -1,5 +1,5 @@
 ---
-import { facts, headline, lead, plural, sentence, spoke } from "@swarms/map";
+import { facts, headline, large, lead, plural, post, sentence, spoke } from "@swarms/map";
 import Base from "../../layouts/Base.astro";
 import { find, kept } from "../../lib/respond.ts";
 
@@ -13,16 +13,17 @@ const title = headline(map, f);
 const url = new URL(`/${id}`, Astro.site).href;
 const about = f.swarms > 0 ? `${title}, in ${plural(f.swarms, "swarm")}` : title;
 const said = sentence(spoke(f));
-const mine = `I’ve run ${plural(f.agents, "coding agent")}${said ? ` and ${spoke(f)}` : ""}. Here ${f.agents === 1 ? "it is" : "they all are"} on one map.`;
+const isTeam = Boolean(map.whole?.team);
+const dot = (map.whole?.each ?? 1) > 1 ? `Each dot is about ${large(map.whole!.each)} agents.` : "Each dot is an agent.";
 ---
-<Base title={title} description={`${said} ${lead(map, f)}`.trim()} image={`/${id}/card.jpg`} imageAlt={`A map of ${about}. Each dot is an agent.`} path={`/${id}`} unlisted>
+<Base title={title} description={`${said} ${lead(map, f)}`.trim()} image={`/${id}/card.jpg`} imageAlt={`A map of ${about}. ${dot}`} path={`/${id}`} unlisted>
   <link slot="head" rel="preload" href={`/${id}/data.json`} as="fetch" crossorigin="anonymous" />
   <header class="wrap top">
-    <p id="live" class="live" hidden><strong>Your map is live.</strong> Anyone with the link can see it.</p>
+    <p id="live" class="live" hidden><strong>{isTeam ? "Your team’s map is live." : "Your map is live."}</strong> Anyone with the link can see it.</p>
     <h1>{title}</h1>
     <p class="spoke">{said}</p>
     <p class="lead">{lead(map, f)}</p>
-    <div class="actions" data-url={url} data-text={`${title}. ${said}`.trim()} data-mine={mine}>
+    <div class="actions" data-url={url} data-text={`${title}. ${said}`.trim()} data-mine={post(map, f)}>
       <div class="command visitor"><span>Make your own</span><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
       <a class="button strong maker" data-to="x" target="_blank" rel="noopener">Post on X</a>
       <a class="button maker" href={`/${id}/poster.jpg`} download="swarms.jpg">Save picture</a>

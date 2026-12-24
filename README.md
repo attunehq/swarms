@@ -40,16 +40,40 @@ npx agent-swarms                 Draw your map and open it, then offer to publis
 npx agent-swarms publish         Publish your map and get a link to share
 npx agent-swarms delete <link>   Take a published map down
 npx agent-swarms export <file>   Save this computer's records, to combine on another
+npx agent-swarms team <folder>   Draw one map of a whole team
 ```
 
 | Option | |
 | --- | --- |
-| `--name <name>` | What to call you on the map, like "One Sam, 1,204 agents" |
+| `--name <name>` | What to call you or your team on the map, like "One Sam, 1,204 agents" |
 | `--with <file>` | Add another computer's export. Use it once for each computer |
 | `--from <date>`, `--to <date>` | Only agents that started in this range |
-| `--json` | Print exactly what publishing would upload, and stop |
+| `--json` | Print the map, which has no names in it but the one you give, and stop |
 | `--no-open` | Don't open anything in a browser |
 | `--yes` | Publish without asking first |
+
+## Teams
+
+Each person makes a file on their own computer. It has no names in it, apart from the file's own:
+
+```sh
+npx agent-swarms --json > sam.json
+```
+
+Someone puts everyone's in a folder and draws them together:
+
+```sh
+npx agent-swarms team ./everyone --name Acme
+```
+
+Each person is a circle of swarms, and the pink bar splits into a part for each of them, as wide as
+their share of the messages. With more than 60 people, some share a circle. People are never named or
+ranked. Like your own map, it stays on your computer until you publish it.
+
+## Very big maps
+
+Up to 25,000 agents, there's a dot for each. Past that a dot stands for several: of every so many swarms
+of about the same size, one is drawn, at its real shape. The numbers and charts still count every agent.
 
 ## Privacy
 
@@ -59,8 +83,10 @@ Nothing leaves your computer until you publish. There is no telemetry in the com
 it was (Claude, Codex, Gemini, or other), the week it started, a number for its project, a number for
 its computer, and how many messages you sent it. It also holds which agents in different swarms sent
 each other messages and how many, which swarms are one automation's separate runs, whether each
-computer is a Mac, a Windows PC, or Linux, and the name you typed, if any. To read yours before you
-publish it, run `npx agent-swarms --json`. The format is
+computer is a Mac, a Windows PC, or Linux, and the name you typed, if any. A team's map also holds how
+many people there are, and how many messages the people in each circle sent. A very big map holds a
+sample of the agents and the totals. To read yours before you publish it, run
+`npx agent-swarms --json`. The format is
 [`packages/map/src/format.ts`](packages/map/src/format.ts), and the site refuses anything else.
 
 **It never holds** prompts, replies, code, titles, exact times, or the names of projects, folders, or
@@ -95,6 +121,8 @@ A few decisions, and why:
 
 - **The site draws every map itself.** An upload has no pictures, positions, or text besides a short
   name, so a stranger can't use the site to host anything else.
+- **A big map is a sample of whole swarms.** A dot for each of 200,000 agents is a smudge, and merging
+  agents into bigger dots loses the shape of the swarms, which is what the map is for.
 - **No accounts.** A random key does the one thing an account would be for, which is deleting a map.
 - **Maps with more than 8,000 swarms use a simpler layout.** Letting that many settle would take
   minutes, and anyone may publish.

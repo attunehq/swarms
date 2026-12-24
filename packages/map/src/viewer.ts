@@ -1,9 +1,9 @@
 // The interactive map and the charts under it. The page on your own computer and the public
 // one both use this, so what you publish looks like what you saw.
-import { MODELS, type SwarmMap } from "./format.ts";
+import { BANDS, MODELS, type SwarmMap } from "./format.ts";
 import { centers, type Layout } from "./layout.ts";
 import { DARK, fit, FONT, LIGHT, paint, project, scene, type Canvas2D, type Palette, type Shown } from "./paint.ts";
-import { BANDS, computerNames, COUNTING, date, facts, number, plural, weekStart, whose } from "./words.ts";
+import { computerNames, counting, date, facts, large, number, plural, swarmSizes, weekStart, whose } from "./words.ts";
 
 /** Real names, which exist only on the computer that made the map. */
 export type Names = { projects: string[]; titles: Record<number, string> };
@@ -29,7 +29,9 @@ function set(node: Element, props: Record<string, string | number | boolean | nu
 }
 const press = (button: Element, on: boolean) => button.setAttribute("aria-pressed", String(on));
 
-export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine = false, names = null }: Options = {}): void {
+export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine: owned = false, names = null }: Options = {}): void {
+  // A team's map belongs to several people, so it never says "you".
+  const mine = owned && !map.whole?.team;
   const { parent, computer, model, week, messages } = map.agents;
   const projectOf = map.agents.project;
   const total = parent.length;
@@ -39,7 +41,10 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   const kinds = computerNames(map);
   const all = parent.map((_, i) => i);
   const usedModels = MODELS.flatMap((_, m) => (f.byModel[m]! > 0 ? [m] : []));
-  const their = whose(map.name, mine);
+  const their = whose(map, mine);
+  // Then the dots are a sample, so they can't be counted or listed as if they were everyone.
+  const each = map.whole?.each ?? 1;
+  const sizeOf = swarmSizes(center);
   const day = (w: number) => date(weekStart(map, w), { month: "long", day: "numeric" });
 
   const on = { computer: -1, week: -1, person: true, links: true, names: false };
@@ -47,7 +52,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   const count = (of: number[]) => MODELS.map((_, m) => of.reduce((n, i) => n + (model[i] === m ? 1 : 0), 0));
 
   // The map
-  const canvas = el("canvas", { role: "img", tabindex: "0", "aria-label": `A map of ${plural(total, "agent")}, grouped by project. Plus and minus zoom, and arrow keys move it.` });
+  const canvas = el("canvas", { role: "img", tabindex: "0", "aria-label": `A map of ${plural(f.agents, "agent")}, grouped by ${map.whole?.team ? "person" : "project"}. Plus and minus zoom, and arrow keys move it.` });
   const tip = el("div", { class: "tip", hidden: true });
   const status = el("p", { class: "small", "aria-live": "polite" });
   const key = el("div", { class: "key" });
@@ -212,15 +217,19 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     tip.hidden = nearest < 0;
     if (nearest < 0) return;
     const i = nearest;
-    const swarm = f.swarmSizes.get(center[i]!)!;
+    const swarm = sizeOf.get(center[i]!)!;
     const named = on.names ? names : null;
     const n = messages[i]!;
     const kind = model[i] === 3 ? "Agent (other model)" : `${MODELS[model[i]!]} agent`;
     tip.replaceChildren(
       ...(named?.titles[center[i]!] ? [el("b", {}, named.titles[center[i]!]!)] : []),
-      `${kind}${named ? ` in ${named.projects[projectOf[i]!]}` : ""}${kinds.length > 1 ? ` on ${kinds[computer[i]!]}` : ""}, week of ${date(weekStart(map, week[i]!), { month: "short", day: "numeric" })}`,
+      `${kind}${named ? ` in ${named.projects[projectOf[i]!]}` : ""}${kinds.length > 1 && !map.whole?.team ? ` on ${kinds[computer[i]!]}` : ""}, week of ${date(weekStart(map, week[i]!), { month: "short", day: "numeric" })}`,
       el("br"),
-      `${swarm > 1 ? `One of ${number(swarm)} in this swarm` : "Worked alone"}${n > 0 ? `. ${mine ? "You" : map.name || "They"} sent it ${plural(n, "message")}` : ""}`,
+      [
+        swarm === 1 ? "Worked alone" : each > 1 ? "Part of a swarm" : `One of ${number(swarm)} in this swarm`,
+        n > 0 && (map.whole?.team ? `It was sent ${plural(n, "message")}` : `${mine ? "You" : map.name || "They"} sent it ${plural(n, "message")}`),
+        each > 1 && `This dot stands for about ${large(each)} agents`,
+      ].filter(Boolean).join(". "),
     );
     tip.style.left = `${Math.max(8, Math.min(x + 14, view.width - tip.offsetWidth - 8))}px`;
     tip.style.top = `${y + 18 + tip.offsetHeight > view.height ? y - tip.offsetHeight - 12 : y + 18}px`;
@@ -266,23 +275,25 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
 
   function describe(): void {
     const now = all.filter(visible);
-    const byModel = count(now);
-    const sent = now.reduce((n, i) => n + messages[i]!, 0);
+    const byModel = !map.whole ? count(now) : on.week < 0 ? f.byModel : f.weekly[on.week]!;
+    // How many messages a sample's agents got in one week isn't known.
+    const sent = !map.whole ? now.reduce((n, i) => n + messages[i]!, 0) : on.week < 0 ? f.messages : null;
     const dot = (color: string, text: string) => el("span", {}, el("i", { style: `background:${color}` }), text);
-    person.text.textContent = `${their} messages (${number(sent)})`;
+    person.text.textContent = `${their} messages${sent === null ? "" : ` (${number(sent)})`}`;
     links.text.textContent = "Messages between swarms";
     chip.hidden = on.week < 0;
     chip.replaceChildren(`Week of ${on.week < 0 ? "" : day(on.week)}`, el("span", { "aria-label": "Clear" }, "×"));
     key.replaceChildren(
       ...usedModels.map((m) => dot(COLORS[m]!, `${MODELS[m]} (${number(byModel[m]!)})`)),
       ...(f.messages > 0 ? [person.label] : []),
-      ...(f.links > 0 ? [links.label] : []),
+      ...(map.links.length > 0 ? [links.label] : []),
       ...(f.swarms > 0 ? [el("span", {}, "Bigger dots started more agents")] : []),
     );
-    const messaged = now.filter((i) => messages[i]! > 0).length;
+    const messaged = !map.whole ? now.filter((i) => messages[i]! > 0).length : on.week < 0 ? f.messaged : null;
+    const someone = map.whole?.team ? "People" : mine ? "You" : map.name || "One person";
     status.textContent =
-      `Showing ${plural(now.length, "agent")}${on.computer < 0 ? "" : ` on ${mine ? "your " : ""}${kinds[on.computer]}`}${on.week < 0 ? "" : ` started the week of ${day(on.week)}`}.` +
-      (f.messages > 0 ? ` ${mine ? "You" : map.name || "One person"} messaged ${number(messaged)} of them directly.` : "");
+      `Showing ${plural(byModel.reduce((a, b) => a + b), "agent")}${on.computer < 0 ? "" : ` on ${mine ? "your " : ""}${kinds[on.computer]}`}${on.week < 0 ? "" : ` started the week of ${day(on.week)}`}${each > 1 ? `, about ${large(each)} to a dot` : ""}.` +
+      (f.messages > 0 && messaged !== null ? ` ${someone} messaged ${number(messaged)} of them directly.` : "");
   }
 
   // The charts
@@ -290,30 +301,27 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     el("div", { class: "mix", style: `width:${Math.max(0.4, width * 100)}%` }, ...byModel.map((n, m) => n > 0 && el("span", { style: `flex:${n};background:${COLORS[m]}` })));
 
   function sizes(): HTMLElement {
-    const rows = BANDS.map(([from, to, label]) => {
-      const inBand = all.filter((i) => f.swarmSizes.get(center[i]!)! >= from && f.swarmSizes.get(center[i]!)! <= to);
-      return { from, label, agents: inBand.length, byModel: count(inBand), swarms: new Set(inBand.map((i) => center[i])).size };
-    }).filter((r) => r.agents > 0);
+    const rows = f.bands.map(({ swarms, agents }, b) => ({ from: BANDS[b]![0], label: BANDS[b]![2], agents: agents.reduce((x, y) => x + y), byModel: agents, swarms })).filter((r) => r.agents > 0);
     const most = Math.max(...rows.map((r) => r.agents));
     const big = rows.filter((r) => r.from > 20);
     const [bigSwarms, bigAgents] = [big.reduce((n, r) => n + r.swarms, 0), big.reduce((n, r) => n + r.agents, 0)];
     const depth: number[] = [];
     parent.forEach((p, i) => depth.push(p < 0 ? 1 : depth[p]! + 1));
-    const deep = new Set(all.filter((i) => depth[i]! > 2).map((i) => center[i])).size;
+    const deep = map.whole ? 0 : new Set(all.filter((i) => depth[i]! > 2).map((i) => center[i])).size;
     return el(
       "section", {},
       el("h2", {}, `How big ${mine ? "your" : "the"} swarms are`),
       el(
         "p", { class: "dim" },
         "Agents in swarms of each size, colored by model.",
-        bigSwarms > 1 && ` The ${number(bigSwarms)} swarms with more than 20 agents hold ${Math.round((bigAgents / total) * 100)}% of all the agents.`,
+        bigSwarms > 1 && ` The ${number(bigSwarms)} swarms with more than 20 agents hold ${Math.round((bigAgents / f.agents) * 100)}% of all the agents.`,
         deep > 0 && ` ${number(deep)} ${deep === 1 ? "swarm goes" : "swarms go"} more than two layers deep, meaning a helper started helpers of its own.`,
       ),
       el("ol", { class: "rank" }, ...rows.map((r) => el("li", {}, el("b", {}, r.label), el("em", {}, number(r.agents)), mix(r.byModel, r.agents / most), el("small", {}, r.from === 1 ? "No helpers" : plural(r.swarms, "swarm"))))),
     );
   }
 
-  const biggestSwarms = [...f.swarmSizes].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 10);
+  const biggestSwarms = map.whole ? [] : [...sizeOf].filter(([, n]) => n > 1).sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, 10);
   const biggest = el("ol", { class: "rank" });
   function topTen(): HTMLElement[] {
     const most = biggestSwarms[0]![1];
@@ -325,18 +333,19 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
   }
 
   const chart = el("div", { class: "weeks" });
+  const tick = (n: number) => n.toLocaleString("en-US", n >= 1e4 ? { notation: "compact" } : {});
   const missing = el("span", {}, " The hatched weeks are missing a lot of data, because tools delete old sessions. Low bars there don’t mean little work.");
   function weeks(): void {
     const [width, height, below, left] = [chart.clientWidth, 270, 28, 44];
     if (width === 0) return;
-    const perWeek = Array.from({ length: map.weeks }, () => MODELS.map(() => 0));
-    for (const i of all) if (on.computer < 0 || computer[i] === on.computer) perWeek[week[i]!]![model[i]!]!++;
+    const perWeek = on.computer < 0 ? f.weekly : f.weekly.map((_, w) => count(all.filter((i) => week[i] === w && computer[i] === on.computer)));
     const most = Math.max(5, ...perWeek.map((v) => v.reduce((a, b) => a + b)));
     const wide = (width - left) / map.weeks;
     const partial = on.computer < 0 ? map.partialBefore * wide : 0;
     missing.hidden = partial === 0;
     const y = (v: number) => (height - below) * (1 - (v / most) * (partial ? 0.86 : 0.96));
-    const step = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000].find((n) => most / n <= 5) ?? 100_000;
+    const ten = 10 ** Math.floor(Math.log10(most / 5));
+    const step = [1, 2, 5, 10].map((n) => n * ten).find((n) => n >= 1 && most / n <= 5)!;
     const parts: Node[] = [];
     if (partial) {
       parts.push(
@@ -345,7 +354,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
       );
       if (partial > 210) parts.push(svg("text", { class: "note", x: left + partial / 2, y: 21, "text-anchor": "middle", stroke: "var(--bg)", "stroke-width": 5, "paint-order": "stroke" }, "Significant data missing"));
     }
-    for (let v = step; v < most; v += step) parts.push(svg("line", { x1: left, x2: width, y1: y(v), y2: y(v), stroke: "var(--line)" }), svg("text", { x: left - 6, y: y(v) + 5, "text-anchor": "end" }, number(v)));
+    for (let v = step; v < most; v += step) parts.push(svg("line", { x1: left, x2: width, y1: y(v), y2: y(v), stroke: "var(--line)" }), svg("text", { x: left - 6, y: y(v) + 5, "text-anchor": "end" }, tick(v)));
     // One stop for the Tab key; arrow keys go from week to week.
     const stop = Math.max(0, on.week);
     let [lastMonth, lastLabel] = [-1, -Infinity];
@@ -401,7 +410,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     redraw();
   }
 
-  const controls = [kinds.length > 1 && machines, names && namesButton, map.weeks > 1 && chip].filter((c) => c !== false && c !== null);
+  const controls = [kinds.length > 1 && !map.whole && machines, names && namesButton, map.weeks > 1 && chip].filter((c) => c !== false && c !== null);
   const reset = el("button", { type: "button", hidden: true, class: "reset" }, "Reset");
   reset.onclick = () => zoom(1 / view.zoom);
   const zoomable = total > 20;
@@ -419,7 +428,7 @@ export function mount(root: HTMLElement, map: SwarmMap, layout: Layout, { mine =
     ...(biggestSwarms.length > 2
       ? [el("section", {}, el("h2", {}, mine ? "Your biggest swarms" : "The biggest swarms"), ...(map.grouped.length > 0 ? [el("p", { class: "dim" }, "Rows marked “separate runs” are one automation’s runs, grouped.")] : []), biggest)]
       : []),
-    el("section", {}, el("h2", {}, "What counts as an agent"), el("div", { class: "two" }, ...COUNTING.map(([title, text]) => el("div", {}, el("h3", {}, title), el("p", {}, text))))),
+    el("section", {}, el("h2", {}, "What counts as an agent"), el("div", { class: "two" }, ...counting(map).map(([title, text]) => el("div", {}, el("h3", {}, title), el("p", {}, text))))),
   );
 
   resize();

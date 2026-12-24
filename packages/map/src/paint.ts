@@ -2,6 +2,7 @@
 // preview always looks like the page behind it.
 import { MODELS, type SwarmMap } from "./format.ts";
 import { centers, dotSizes, type Layout } from "./layout.ts";
+import { who } from "./words.ts";
 
 export type Palette = { models: [string, string, string, string]; person: string; link: string; ink: string; dim: string; line: string; bg: string };
 export const LIGHT: Palette = { models: ["#f47230", "#257de0", "#00b894", "#8b8e96"], person: "#c2185b", link: "#2b3350", ink: "#17181c", dim: "#5d6068", line: "#dfe0e4", bg: "#ffffff" };
@@ -13,7 +14,42 @@ export type Scene = {
   center: number[];
   size: number[];
   box: { x0: number; x1: number; y0: number; y1: number };
+  /** The bar that messages come out of, as fractions of its width: whole for one person, and a tooth for each circle of a team. */
+  teeth: [from: number, to: number][];
+  /** Where on the bar each agent's messages come from. Only for agents that have some. */
+  starts: number[];
 };
+
+/** A tooth is as wide as its circle's share of the messages, in the order the circles sit. */
+function bite({ agents, whole }: SwarmMap, x: number[]): Pick<Scene, "teeth" | "starts"> {
+  const circles = whole!.team!.circles.map(({ messages }) => ({ messages, x: 0, dots: 0, to: [] as number[] }));
+  agents.project.forEach((c, i) => {
+    circles[c]!.x += x[i]!;
+    circles[c]!.dots++;
+    if (agents.messages[i]! > 0) circles[c]!.to.push(i);
+  });
+  const sent = circles.filter((c) => c.messages > 0 && c.dots > 0).sort((a, b) => a.x / a.dots - b.x / b.dots);
+  const total = sent.reduce((n, c) => n + c.messages, 0);
+  const gap = sent.length < 20 ? 0.012 : 0.0046;
+  const thinnest = 0.002;
+  const room = 1 - gap * (sent.length - 1) - thinnest * sent.length;
+  const teeth: Scene["teeth"] = [];
+  const starts: number[] = [];
+  let at = 0;
+  for (const circle of sent) {
+    const width = thinnest + (room * circle.messages) / total;
+    const share = width / circle.to.reduce((n, i) => n + Math.sqrt(agents.messages[i]!), 0);
+    let used = at;
+    for (const i of circle.to.sort((a, b) => x[a]! - x[b]! || a - b)) {
+      const wide = share * Math.sqrt(agents.messages[i]!);
+      starts[i] = used + wide / 2;
+      used += wide;
+    }
+    teeth.push([at, at + width]);
+    at += width + gap;
+  }
+  return { teeth, starts };
+}
 
 export function scene(map: SwarmMap, layout: Layout): Scene {
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -21,7 +57,9 @@ export function scene(map: SwarmMap, layout: Layout): Scene {
   for (const y of layout.y) [y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
   // A few dots would otherwise be blown up until they fill the page.
   const [wide, tall] = [Math.max(8, (110 - (x1 - x0)) / 2), Math.max(8, (56 - (y1 - y0)) / 2)];
-  return { map, layout, center: centers(map), size: dotSizes(map), box: { x0: x0 - wide, x1: x1 + wide, y0: y0 - tall, y1: y1 + tall } };
+  const box = { x0: x0 - wide, x1: x1 + wide, y0: y0 - tall, y1: y1 + tall };
+  const bar: Pick<Scene, "teeth" | "starts"> = map.whole?.team ? bite(map, layout.x) : { teeth: [[0, 1]], starts: layout.x.map((x) => (x - box.x0) / (box.x1 - box.x0)) };
+  return { map, layout, center: centers(map), size: dotSizes(map), box, ...bar };
 }
 
 /** Where the map sits on a canvas: `scale` is pixels per layout unit before zooming. */
@@ -48,10 +86,12 @@ export function fit(s: Scene, width: number, weight = 1): View {
   const small = css < 600;
   const person = s.map.agents.messages.some((n) => n > 0);
   const top = (person ? (small ? 64 : 92) : 10) * weight;
+  // A team's bar is split between its people, so it needs the room.
+  const [share, most] = s.map.whole?.team ? [0.88, 1040] : [0.5, 520];
   const scale = (Math.min(5, Math.min(css - 24, 1130) / (s.box.x1 - s.box.x0))) * weight;
   return {
     width, height: Math.round((s.box.y1 - s.box.y0) * scale + top + 10 * weight), scale, middle: width / 2, top,
-    bar: (small ? 34 : 44) * weight, barWidth: Math.min(css * 0.5, 520, ((s.box.x1 - s.box.x0) * scale * 0.8) / weight) * weight, weight, zoom: 1, panX: 0, panY: 0,
+    bar: (small ? 34 : 44) * weight, barWidth: Math.min(css * share, most, ((s.box.x1 - s.box.x0) * scale * 0.8) / weight) * weight, weight, zoom: 1, panX: 0, panY: 0,
   };
 }
 
@@ -120,14 +160,12 @@ export function paint(g: Canvas2D, s: Scene, v: View, palette: Palette, shown: S
   const barY = (v.bar - v.top) * zoom + v.top + v.panY;
   const barX = v.middle + v.panX;
   if (shown.person) {
-    const half = (s.box.x1 - s.box.x0) / 2;
-    const cx = (s.box.x0 + s.box.x1) / 2;
     g.strokeStyle = palette.person;
     for (let i = 0; i < total; i++) {
       const n = messages[i]!;
       if (n === 0 || !visible[i]) continue;
       const [x, y] = [at.x(i), at.y(i)];
-      const from = barX + ((s.layout.x[i]! - cx) / half) * (v.barWidth / 2) * zoom;
+      const from = barX + (s.starts[i]! - 0.5) * v.barWidth * zoom;
       const bend = barY + (y - barY) * 0.45;
       g.globalAlpha = Math.min(0.55, 0.1 + few * 0.35 + n / 70) * faint;
       g.lineWidth = Math.min(2.4, 0.4 + few + n / 30) * weight;
@@ -159,11 +197,14 @@ export function paint(g: Canvas2D, s: Scene, v: View, palette: Palette, shown: S
     g.globalAlpha = 1;
     g.fillStyle = palette.person;
     g.beginPath();
-    g.roundRect(barX - (v.barWidth * zoom) / 2, barY - 9 * weight, v.barWidth * zoom, 11 * weight, 3 * weight);
+    for (const [from, to] of s.teeth) {
+      const width = Math.max(weight, (to - from) * v.barWidth * zoom);
+      g.roundRect(barX + (from - 0.5) * v.barWidth * zoom, barY - 9 * weight, width, 11 * weight, Math.min(3 * weight, width / 2));
+    }
     g.fill();
     g.font = `700 ${17 * weight}px ${FONT}`;
     g.textAlign = "center";
-    g.fillText(s.map.name || "One person", barX, barY - 15 * weight);
+    g.fillText((s.map.whole?.team && who(s.map)) || s.map.name || "One person", barX, barY - 15 * weight);
   }
   g.globalAlpha = 1;
 }
