@@ -98,7 +98,7 @@ function tell(g: Canvas2D, lines: Line[], x: number, top: number, width: number)
   let y = top;
   lines.forEach(({ text, weight, size, gap }, i) => {
     // Every line has its own place whatever its length, so a long name can't push the rest out.
-    y += size * 0.98 + (gap ?? (i > 0 && lines[i - 1]!.size !== size ? 16 : 0));
+    y += size * 0.98 + (gap ?? (i > 0 && lines[i - 1]!.size !== size ? lines[i - 1]!.size * 0.12 : 0));
     const fitted = largest(g, text, weight, size, width);
     g.fillText(text, x - fitted * 0.03, y - (size - fitted) * 0.35);
   });
