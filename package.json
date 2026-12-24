@@ -2,12 +2,23 @@
   "name": "swarms-workspace",
   "private": true,
   "type": "module",
-  "workspaces": ["packages/*", "site"],
+  "workspaces": [
+    "packages/*",
+    "site"
+  ],
   "scripts": {
     "check": "npm run typecheck && npm test && npm run build",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
   },
-  "engines": { "node": ">=22.18" }
+  "engines": {
+    "node": ">=22.18"
+  },
+  "overrides": {
+    "css-what": "^8.1.0",
+    "domutils": "^4.1.0",
+    "tar": "^8.0.2",
+    "path-to-regexp@>=6 <6.3.0": "^6.3.0"
+  }
 }
