@@ -10,7 +10,8 @@ npx agent-swarms
 
 An agent starts other agents, and those start more. Swarms finds them all in what your tools already
 saved on your computer, and draws a dot for each one. Every cluster is a swarm: one agent and
-everything it started. The pink lines are the messages you sent.
+everything it started. The pink lines are the messages you sent,
+and the map tells you how many of your agents you never spoke to.
 
 The map opens as a page on your own computer. If you want to show someone, `npx agent-swarms publish`
 gives you a link at [swarms.attune.inc](https://swarms.attune.inc).

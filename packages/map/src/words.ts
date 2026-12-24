@@ -45,6 +45,29 @@ export const makeup = (f: Facts) =>
 
 export const headline = (map: SwarmMap, f = facts(map)) => (map.name ? `One ${map.name}, ${plural(f.agents, "agent")}` : plural(f.agents, "agent"));
 
+/** The surprising part, to follow "One Sam, 40 agents" or "I": "never spoke to 90% of them". Empty when it wouldn't surprise anyone. */
+export function spoke(f: Facts): string {
+  if (f.messaged === 0 || f.agents < 2) return "";
+  if (f.messaged === f.agents) return "spoke to every one of them";
+  // Not 100%, since there were some.
+  const never = Math.min(99, Math.round((1 - f.messaged / f.agents) * 100));
+  return never < 10 ? "" : `never spoke to ${never}% of them`;
+}
+export const sentence = (words: string) => (words ? `${words[0]!.toUpperCase()}${words.slice(1)}.` : "");
+
+/** Two more things worth saying in a picture, for maps big enough to have them. */
+export function highlights(map: SwarmMap, f = facts(map)): [label: string, value: string][] {
+  // One automation's separate runs are drawn together, but nothing in them started the rest.
+  let biggest = 1;
+  for (const [center, n] of f.swarmSizes) if (n > biggest && !map.grouped.includes(center)) biggest = n;
+  const weeks = Array.from({ length: map.weeks }, () => 0);
+  for (const w of map.agents.week) weeks[w]!++;
+  return [
+    ...(biggest > 1 ? [["Biggest swarm", plural(biggest, "agent")] as [string, string]] : []),
+    ...(map.weeks > 1 ? [["Busiest week", plural(Math.max(...weeks), "agent")] as [string, string]] : []),
+  ];
+}
+
 export function lead(map: SwarmMap, f = facts(map)): string {
   const computers = map.computers.length;
   const words = ["", "one computer", "two computers", "three computers", "four computers", "five computers"][computers] ?? `${computers} computers`;
