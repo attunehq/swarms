@@ -76,6 +76,9 @@ export const BANDS: [from: number, to: number, label: string][] = [
   [101, Infinity, "More than 100 agents"],
 ];
 
+/** Up to this many agents get a dot each. With more than that, swarms stop looking like swarms. */
+export const DOTS = 25_000;
+
 export const LIMITS = { name: 32, agents: 100_000, projects: 2000, links: 50_000, weeks: 520, computers: 100, messages: 1_000_000 };
 export type Limits = typeof LIMITS;
 /** The most of anything a map can stand for: a company of thousands, with millions of agents each. */

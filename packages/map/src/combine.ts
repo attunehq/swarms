@@ -1,12 +1,10 @@
 // Draws more agents than there can be dots. The dots are a fair sample: of every so many swarms
 // of about the same size, one is drawn at its real shape, so a map of millions of agents still
 // looks like the swarms in it. The totals it carries count everyone.
-import { BANDS, DAY, LIMITS, MODELS, type SwarmMap, type Whole } from "./format.ts";
+import { BANDS, DAY, DOTS, LIMITS, MODELS, type SwarmMap, type Whole } from "./format.ts";
 import { centers } from "./layout.ts";
 import { facts } from "./words.ts";
 
-/** Up to this many agents get a dot each. With more than that, swarms stop looking like swarms. */
-export const DOTS = 25_000;
 /** With more people than this, some share a circle. */
 const CIRCLES = 60;
 const LINKS = 3000;

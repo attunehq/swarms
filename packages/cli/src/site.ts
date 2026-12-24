@@ -62,7 +62,8 @@ async function call(path: string, init: RequestInit, fine?: number): Promise<unk
   throw new SiteError(response.status === 429 ? "You've published a lot of maps just now. Try again in a few minutes." : `That didn't work: ${why}.`);
 }
 
-export async function publish(map: SwarmMap): Promise<string> {
+/** `home` lets the home page show it too. */
+export async function publish(map: SwarmMap, home = false): Promise<string> {
   const key = newKey();
   const id = idOf(key);
   const url = `${SITE}/${id}`;
@@ -73,7 +74,7 @@ export async function publish(map: SwarmMap): Promise<string> {
     throw new SiteError(`Nothing was published: the key that would delete your map can't be saved in ${PUBLISHED} (${(error as NodeJS.ErrnoException).code}).`);
   }
   const body = gzipSync(JSON.stringify(map));
-  const send = () => call("/api/maps", { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "content-encoding": "gzip" }, body });
+  const send = () => call(`/api/maps${home ? "?home" : ""}`, { method: "POST", headers: { authorization: `Bearer ${key}`, "content-type": "application/json", "content-encoding": "gzip" }, body });
   try {
     // The same key always makes the same link, so when an answer is lost it is safe to ask again.
     await send().catch((error: unknown) => (error instanceof NoAnswer ? send() : Promise.reject(error)));

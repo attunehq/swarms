@@ -3,14 +3,16 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { gzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 import type { APIContext } from "astro";
-import { alone, sample } from "../../packages/map/test/sample.ts";
+import { alone, busy, sample } from "../../packages/map/test/sample.ts";
 import { idOf, isId, newKey } from "@swarms/map/key";
 import { DELETE } from "../src/pages/api/maps/[id].ts";
 import { POST } from "../src/pages/api/maps/index.ts";
 import { find } from "../src/lib/respond.ts";
-import { hash, load, store } from "../src/lib/store.ts";
+import { hash, load, onHomePage, store } from "../src/lib/store.ts";
+import { EXAMPLE_ID } from "../src/example.ts";
+import { GET as example } from "../src/pages/example.json.ts";
 
 // With no Blob store set up, maps go in a folder where the site runs.
 const was = process.cwd();
@@ -22,7 +24,7 @@ after(() => {
 });
 
 const url = new URL("https://swarms.example/api/maps");
-const publish = async (body: BodyInit, key: string | null = newKey()) =>
+const publish = async (body: BodyInit, key: string | null = newKey(), url = new URL("https://swarms.example/api/maps")) =>
   POST({ url, request: new Request(url, { method: "POST", body, headers: key ? { authorization: `Bearer ${key}` } : {} }) } as APIContext);
 const zip = (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value)));
 const remove = async (id: string, key?: string) =>
@@ -44,6 +46,29 @@ test("a published map can be found, and only its key deletes it", async () => {
   assert.equal((await remove(id, key)).status, 200);
   assert.equal(await find(id), null);
   assert.equal((await remove(id, key)).status, 404);
+});
+
+test("the home page shows only maps whose people said it could, without their names, until they delete them", async () => {
+  const home = new URL("https://swarms.example/api/maps?home");
+  const [quiet, shown, small] = [newKey(), newKey(), newKey()];
+  await publish(zip(busy(600, { name: "Ada" })), quiet);
+  await publish(zip(busy(600, { name: "Grace" })), shown, home);
+  await publish(zip(sample()), small, home);
+  assert.deepEqual(await onHomePage(), [idOf(shown)]);
+
+  const visit = async () => (await new Response(gunzipSync(await (await example({} as APIContext)).arrayBuffer())).json()) as { id: string; title: string; map: { name: string } };
+  const visits = await Promise.all(Array.from({ length: 40 }, visit));
+  assert.deepEqual(new Set(visits.map((v) => v.id)), new Set([EXAMPLE_ID, idOf(shown)]));
+  const theirs = visits.find((v) => v.id === idOf(shown))!;
+  assert.deepEqual([theirs.title, theirs.map.name], ["600 agents", ""]);
+  assert.ok(!JSON.stringify(theirs).includes("Grace"));
+
+  assert.equal((await remove(idOf(shown), shown)).status, 200);
+  assert.deepEqual(await onHomePage(), []);
+  assert.equal((await publish(zip(busy(600)), quiet, home)).status, 201);
+  assert.deepEqual(await onHomePage(), [idOf(quiet)], "asking again can say yes later");
+  await remove(idOf(quiet), quiet);
+  assert.equal((await visit()).id, EXAMPLE_ID);
 });
 
 test("sending a map again lands in the same place and changes nothing", async () => {

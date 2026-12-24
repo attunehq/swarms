@@ -1,24 +1,27 @@
 ---
 import { facts, headline, MODELS } from "@swarms/map";
 import Base from "../layouts/Base.astro";
-import example from "../example.ts";
+import example, { EXAMPLE_ID } from "../example.ts";
 
 const f = facts(example.map);
 const PROMPT = "Run `npx -y agent-swarms --no-open` to draw a map of every coding agent I’ve run on this computer. Tell me where it saved the page and what it found. Don’t publish it unless I say so.";
 Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000");
 ---
 <Base title="Swarms: every coding agent you’ve run, on one map" description="One command turns what Claude Code, Codex, and Antigravity saved on your computer into a map you can explore and share." image="/card.jpg" imageAlt="A map of thousands of coding agents, each one a dot, in clusters around the agents that started them." path="/">
-  <link slot="head" rel="preload" href="/example.json" as="fetch" crossorigin="anonymous" />
+  <script slot="head" is:inline>
+    // A map at random, asked for before anything else loads.
+    window.example = fetch("/example.json?pick=" + Math.floor(Math.random() * 24));
+  </script>
   <main>
     <div class="hero">
       <h1>Every coding agent you’ve run, on one map</h1>
       <p class="lead">An agent starts other agents, and those start more. Swarms finds them all in what Claude Code, Codex, and Antigravity saved on your computer, and draws a dot for each one.</p>
       <p class="trust small">Nothing is uploaded unless you publish. Needs Node 22.15 or newer. <a href="https://github.com/attunehq/swarms">Read the source</a></p>
-      <canvas id="hero" aria-hidden="true" data-src="/example.json"></canvas>
+      <canvas id="hero" aria-hidden="true"></canvas>
       <div class="bar"><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
       <div class="caption small">
-        <p>This one is real:<br /><a href="/k6PZ8UdcC6da">{headline(example.map, f)}</a></p>
-        <p class="key">{MODELS.map((name, m) => f.byModel[m]! > 0 && <span><i style={`background: var(--${name.toLowerCase()})`} />{name}</span>)}<span><i class="line" />Messages you sent</span></p>
+        <p><span id="intro">This one is real:</span><br /><a id="whose" href={`/${EXAMPLE_ID}`}>{headline(example.map, f)}</a></p>
+        <p class="key">{MODELS.map((name, m) => <span data-model={m}><i style={`background: var(--${name.toLowerCase()})`} />{name}</span>)}<span><i class="line" />Messages you sent</span></p>
       </div>
     </div>
 
@@ -27,7 +30,7 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
         <div>
           <h2>Look first, then share</h2>
           <p>The map opens as a page on your own computer. Zoom in, light up a week, see which agents started swarms and which worked alone.</p>
-          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and you can take it down any time from the computer that published it.</p>
+          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and you can take it down any time from the computer that published it. Only people with the link see it, unless you say this page can show it too.</p>
         </div>
         <img src="/card.jpg?example" alt={`The picture a shared link shows: ${headline(example.map, f)}, beside the map.`} width="2400" height="1260" loading="lazy" />
       </section>
@@ -110,6 +113,7 @@ npx agent-swarms team ./everyone</code></pre>
   .bar button { height: 100%; padding: 0 20px; color: inherit; font-weight: 700; }
   .bar button:focus-visible { outline-color: var(--bg); outline-offset: -6px; }
   .caption { padding: 10px var(--gutter) 0; }
+  .caption:not(.ready) { visibility: hidden; }
   .caption p { max-width: none; margin: 0; }
   .key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; }
   .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
@@ -132,7 +136,7 @@ npx agent-swarms team ./everyone</code></pre>
 </style>
 
 <script>
-  import { DARK, LIGHT, paint, scene, type Canvas2D, type Layout, type SwarmMap } from "@swarms/map";
+  import { DARK, facts, LIGHT, paint, scene, type Canvas2D, type Layout, type SwarmMap } from "@swarms/map";
   import { copies } from "../lib/copy.ts";
 
   copies();
@@ -145,7 +149,14 @@ npx agent-swarms team ./everyone</code></pre>
     send.textContent = "Send to computer";
     send.onclick = () => navigator.share({ text: "npx agent-swarms", url: "https://swarms.attune.inc" }).catch(() => {});
   }
-  const { map, layout } = (await (await fetch(canvas.dataset.src!)).json()) as { map: SwarmMap; layout: Layout };
+  type Shown = { id: string; intro: string; title: string; map: SwarmMap; layout: Layout };
+  const { id, intro, title, map, layout } = (await (await (window as unknown as { example: Promise<Response> }).example).json()) as Shown;
+  document.getElementById("intro")!.textContent = intro;
+  const whose = document.getElementById("whose") as HTMLAnchorElement;
+  whose.textContent = title;
+  whose.href = `/${id}`;
+  facts(map).byModel.forEach((n, m) => (caption.querySelector<HTMLElement>(`[data-model="${m}"]`)!.hidden = n === 0));
+  caption.classList.add("ready");
   const s = scene(map, layout);
   const dark = matchMedia("(prefers-color-scheme: dark)");
 
