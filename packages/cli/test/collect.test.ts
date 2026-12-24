@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -10,7 +10,7 @@ import { fromPerson, fromTranscripts, isPrompt } from "../src/collect/claude.ts"
 import { didWork, promptTimes } from "../src/collect/codex.ts";
 import { protobufInt } from "../src/collect/gemini.ts";
 import { collect, share, type Collected } from "../src/collect/index.ts";
-import { path, projects } from "../src/collect/shared.ts";
+import { isAutomatic, isHelper, path, projects } from "../src/collect/shared.ts";
 import { sender } from "../src/collect/t3.ts";
 import { count } from "../src/count.ts";
 import { toMap } from "../src/graph.ts";
@@ -49,6 +49,14 @@ describe("what counts as a message from a person", () => {
     const { mail } = fromTranscripts([{ row: row("later", "2026-10-02"), prompts: [p, q] }, { row: row("first", "2026-10-01"), prompts: [p] }]);
     assert.deepEqual(mail.map((m) => [m.to, m.day, m.n]), [["first", "2026-10-01", 1], ["later", "2026-10-02", 1]]);
   });
+  test("and never what a tool or another agent wrote", () => {
+    for (const text of ["[t3threads agent] in T3 thread", "<task-notification>", "You are a reviewer. Read the diff."]) assert.ok(isAutomatic(text) && !line(text), text);
+    for (const text of ["You are missing two test cases", "You are right, go ahead", "Automate the release"]) assert.ok(!isAutomatic(text) && line(text), text);
+  });
+  test("a ping is a tool's own, and a request that starts like one isn't", () => {
+    for (const text of ["Reply with exactly OK", "Reply with exactly: PONG", "Reply with the single word ready and nothing else.", "Reply OK", "Generate a short title for this"]) assert.ok(isHelper(text), text);
+    for (const text of ["Reply with the migration plan for billing", "Reply to the reviewer", "Reply with just the failing tests"]) assert.ok(!isHelper(text), text);
+  });
   test("in T3 Code", () => {
     const id = "0a1b2c3d-0000-4000-8000-000000000001";
     const from = (over: object) => sender({ text: "", createdBy: "user", sender: null, linkedThread: null, ...over });
@@ -74,6 +82,9 @@ describe("a Codex log", () => {
     const item = { type: "item_completed", item: { type: "UserMessage" } };
     assert.equal(promptTimes(log([0, old], [9, old])).length, 2);
     assert.equal(promptTimes(log([0, old], [0, item], [9, item])).length, 2);
+    const envelope = "[t3threads agent] in T3 thread";
+    assert.equal(promptTimes(log([0, old], [9, { ...old, message: envelope }])).length, 1);
+    assert.equal(promptTimes(log([0, item], [9, { type: "item_completed", item: { type: "UserMessage", content: [{ text: envelope }] } }])).length, 1);
   });
 });
 
@@ -170,7 +181,26 @@ describe("reading a computer", () => {
     writeFileSync(join(home, ".codex", "state_6.sqlite"), "");
     const { records, problems } = await collect(home, {});
     rmSync(join(home, ".codex", "state_6.sqlite"));
-    assert.deepEqual(problems, ["Codex couldn't be read: threads is missing"]);
+    assert.deepEqual(problems, ["Codex couldn't be read: threads is missing. Its agents are missing from this map"]);
     assert.equal(records.rows.claude.length, 2);
+  });
+  test("a database that is being changed is read once the change is over", async () => {
+    const writer = new DatabaseSync(join(home, ".codex", "state_5.sqlite"));
+    // Too little memory for the change, so it reaches the file before it is finished.
+    writer.exec("pragma cache_size = 1; begin exclusive; delete from threads");
+    const add = writer.prepare("insert into threads (id, created_at, first_user_message) values (?, 1, ?)");
+    for (let i = 0; i < 500; i++) add.run(`x${i}`, "x".repeat(2000));
+    setTimeout(() => (writer.exec("rollback"), writer.close()), 400);
+    const { records, problems } = await collect(home, {});
+    assert.deepEqual([problems, records.rows.codex.length], [[], 3]);
+  });
+  test("one damaged log costs only its own messages, and saying so names no folder", async () => {
+    const log = join(home, "c1.jsonl.zst");
+    const whole = readFileSync(log);
+    writeFileSync(log, "not compressed");
+    const { records, problems } = await collect(home, {});
+    writeFileSync(log, whole);
+    assert.deepEqual(problems, ["1 of Codex's sessions couldn't be read, so they or your messages to them may be missing"]);
+    assert.equal(records.rows.codex.length, 3);
   });
 });

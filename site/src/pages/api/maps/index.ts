@@ -1,14 +1,20 @@
 import { gunzipSync } from "node:zlib";
 import type { APIRoute } from "astro";
 import { InvalidMap, layOut, parseMap, type SwarmMap } from "@swarms/map";
-import { problem } from "../../../lib/respond.ts";
-import { hash, newId, newKey, store } from "../../../lib/store.ts";
+import { idOf, isKey } from "@swarms/map/key";
+import { keyOf, problem } from "../../../lib/respond.ts";
+import { hash, load, store } from "../../../lib/store.ts";
 
 /** More than the biggest valid map needs. */
 const MOST = 8_000_000;
 
-/** Publishes a map. Only its shape is accepted, and this side decides how it is drawn. */
+/**
+ * Publishes a map at the address its key makes, so the same request can safely be sent twice.
+ * Only its shape is accepted, and this side decides how it is drawn.
+ */
 export const POST: APIRoute = async ({ request, url }) => {
+  const key = keyOf(request);
+  if (!isKey(key)) return problem(401, "publishing needs a key");
   let map: SwarmMap;
   try {
     const body = Buffer.from(await request.arrayBuffer());
@@ -20,7 +26,8 @@ export const POST: APIRoute = async ({ request, url }) => {
     if (error instanceof RangeError) return problem(413, "that map is too big");
     return problem(400, "that isn't a map");
   }
-  const [id, key] = [newId(), newKey()];
-  await store(id, { map, layout: layOut(map), at: new Date().toISOString(), keyHash: hash(key) });
-  return Response.json({ id, url: new URL(`/${id}`, url).href, key }, { status: 201, headers: { "cache-control": "no-store" } });
+  const id = idOf(key);
+  // Sent again because the first answer was lost. A map never changes once it is up.
+  if (!(await load(id))) await store(id, { map, layout: layOut(map), at: new Date().toISOString(), keyHash: hash(key) });
+  return Response.json({ id, url: new URL(`/${id}`, url).href }, { status: 201, headers: { "cache-control": "no-store" } });
 };

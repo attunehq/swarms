@@ -5,14 +5,14 @@ import type { Codex, Gemini, Mail, Rows } from "../records.ts";
 import { readTranscripts, type Read, type Transcript } from "./claude.ts";
 import { collectCodex } from "./codex.ts";
 import { collectGemini } from "./gemini.ts";
-import { projects } from "./shared.ts";
+import { projects, reason, UnknownFormat } from "./shared.ts";
 import { collectT3 } from "./t3.ts";
 
 type Jobs = {
   t3: { in: { file: string }; out: Pick<Rows, "threads" | "tasks" | "mail"> };
-  codex: { in: { file: string; t3: boolean }; out: { codex: Codex[]; mail: Mail[] } };
-  gemini: { in: { file: string }; out: { gemini: Gemini[]; mail: Mail[] } };
-  claude: { in: { files: Transcript[] }; out: Read[] };
+  codex: { in: { file: string; t3: boolean }; out: { codex: Codex[]; mail: Mail[]; unread: number } };
+  gemini: { in: { file: string }; out: { gemini: Gemini[]; mail: Mail[]; unread: number } };
+  claude: { in: { files: Transcript[] }; out: { read: Read[]; unread: number } };
 };
 type Name = keyof Jobs;
 type Request = { [N in Name]: { swarmsJob: N; home: string } & Jobs[N]["in"] }[Name];
@@ -28,7 +28,7 @@ export function run<N extends Name>(job: N, home: string, input: Jobs[N]["in"], 
     worker.on("message", (reply: Reply) => {
       if ("read" in reply) onRead(reply.read);
       else if ("done" in reply) resolve(reply.done as Jobs[N]["out"]);
-      else reject(new Error(reply.failed));
+      else reject(new UnknownFormat(reply.failed));
     });
     worker.on("error", reject);
     worker.on("exit", (code) => reject(new Error(`reading stopped early (${code})`)));
@@ -52,6 +52,6 @@ if (isWorker) {
   try {
     parentPort!.postMessage({ done: work(request!) } satisfies Reply);
   } catch (error) {
-    parentPort!.postMessage({ failed: error instanceof Error ? error.message : String(error) } satisfies Reply);
+    parentPort!.postMessage({ failed: reason(error) } satisfies Reply);
   }
 }

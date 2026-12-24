@@ -1,13 +1,11 @@
 import { join } from "node:path";
 import type { Mail, Rows, SenderKind, Task, Thread } from "../records.ts";
-import { day, need, newest, path, Store, time } from "./shared.ts";
+import { day, isAutomatic, need, newest, path, Store, time } from "./shared.ts";
 
 export const t3Store = (home: string, env: NodeJS.ProcessEnv) => newest(join(env.T3CODE_HOME || join(home, ".t3"), "userdata"), /^statev(\d+)\.sqlite$/);
 
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const SENDER_ID = new RegExp(`(?:target|Sender thread:|send) '?local:(${UUID})`);
-// Openings of messages that arrive as the user's but that nobody typed.
-const AUTOMATIC = ["## T3 ", "Automated ", "<task-notification", "Delegated task", "<heartbeat", "You are ", "Your full brief", "Implement the user-approved", "<command-name", "<local-command", "/compact"];
 
 export type Incoming = { text: string; createdBy: string | null; sender: string | null; linkedThread: string | null };
 
@@ -22,7 +20,7 @@ export function sender(m: Incoming): { kind: SenderKind; id: string | null; titl
   }
   if (m.text.startsWith("[t3threads ")) return as("automatic");
   if (m.sender) return as("agent", m.sender);
-  if (m.createdBy !== "user" || AUTOMATIC.some((opening) => m.text.startsWith(opening))) return as("automatic");
+  if (m.createdBy !== "user" || isAutomatic(m.text)) return as("automatic");
   return as("person");
 }
 

@@ -1,10 +1,18 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 
 /** A tool's files are there, but not in a shape this version knows. */
 export class UnknownFormat extends Error {}
+
+/** Why something couldn't be read, without the paths that system errors have in them. */
+export function reason(error: unknown): string {
+  if (error instanceof UnknownFormat) return error.message;
+  const { code, errcode } = (error ?? {}) as { code?: string; errcode?: number };
+  if (errcode === 5 || errcode === 6) return "it is busy, so try again in a moment";
+  return code && code !== "ERR_SQLITE_ERROR" ? code : "its format isn't one this version knows";
+}
 
 export function need<T>(value: T | null | undefined, what: string): T {
   if (value === null || value === undefined || value === "") throw new UnknownFormat(`${what} is missing`);
@@ -42,13 +50,26 @@ export function newest(folder: string, stem: RegExp): string | null {
   return found.length > 0 ? join(folder, found.reduce((a, b) => (b.version > a.version ? b : a)).name) : null;
 }
 
+/** The file's header says how it is written. */
+function isWriteAhead(file: string): boolean {
+  const handle = openSync(file, "r");
+  try {
+    const header = Buffer.alloc(20);
+    readSync(handle, header, 0, 20, 0);
+    return header[18] === 2;
+  } finally {
+    closeSync(handle);
+  }
+}
+
 export class Store {
   readonly #db: DatabaseSync;
   constructor(file: string) {
     // Reading a write-ahead database needs its side files. An app that closed cleanly removed
     // them, and read-only access can't recreate them; with no writer, the file can't change.
-    const target = existsSync(`${file}-wal`) ? file : new URL(`${pathToFileURL(file)}?immutable=1`);
-    this.#db = new DatabaseSync(target, { readOnly: true });
+    // Any other kind is read under its usual locks, so a half-finished change is never seen.
+    const still = isWriteAhead(file) && !existsSync(`${file}-wal`);
+    this.#db = new DatabaseSync(still ? new URL(`${pathToFileURL(file)}?immutable=1`) : file, { readOnly: true, timeout: 5000 });
   }
   has(table: string): boolean {
     return this.#db.prepare("select 1 from sqlite_master where name = ?").get(table) !== undefined;
@@ -69,7 +90,13 @@ export class Store {
 }
 
 /** Sessions a tool or app starts for itself, to name something or check that a model answers. */
-export const isHelper = (first: string) => /^(You generate concise|Generate a (short )?title|Reply (with )?(exactly|just|ok|the)|reply with just|Reply OK)/i.test(first.trim());
+export const isHelper = (first: string) =>
+  /^(You generate concise|Generate a (short )?title|Reply (with )?((exactly|just|only)\b:? *)*((the|a|one) )?((single|exact) )?(word:? )?["'`]?(ok|okay|pong|ready|yes|hi|hello|done|\w*ok)\b["'`]?\W*(and nothing else\W*|only\W*)?$)/i.test(first.trim());
+
+// Openings of messages that arrive as the person's but that a tool or another agent wrote.
+const AUTOMATIC = ["[t3threads ", "## T3 ", "Automated ", "<task-notification", "Delegated task", "<heartbeat", "Your full brief", "Implement the user-approved", "<command-name", "<local-command", "/compact"];
+const BRIEF = /^You are (a|an|the|one of|now|reviewing|working on|implementing|investigating|ONLY)\b/;
+export const isAutomatic = (text: string) => AUTOMATIC.some((opening) => text.startsWith(opening)) || BRIEF.test(text);
 
 const TEMPORARY = /^(\/private)?(\/tmp|\/var\/folders|\/var\/tmp)(\/|$)|\/AppData\/Local\/Temp(\/|$)/;
 // Where tools keep the extra checkouts they make. The folder in brackets is the project's.

@@ -1,17 +1,18 @@
-#!/usr/bin/env node
+// The command. In the package, start.js runs this once it knows that this Node can.
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { facts, InvalidMap, layOut, LIMITS, nameProblem, number, parseMap, plural, type SwarmMap } from "@swarms/map";
+import { facts, InvalidMap, layOut, LIMITS, makeup, nameProblem, number, parseMap, plural, type SwarmMap } from "@swarms/map";
 import { collect } from "./collect/index.ts";
 import { isWorker } from "./collect/jobs.ts";
 import { count, type Count } from "./count.ts";
 import { toMap, type Range } from "./graph.ts";
 import { emptyRows, type Records } from "./records.ts";
-import { FOLDER, lastName, publish, remove, SITE, SiteError } from "./site.ts";
+import { day } from "./collect/shared.ts";
+import { FOLDER, lastName, publish, remove, SITE, SiteError, writePrivate } from "./site.ts";
 
 declare const VERSION: string | undefined;
 
@@ -83,7 +84,8 @@ async function readThisComputer(): Promise<Records> {
   show("Reading your agents…");
   const { records, found, problems } = await collect(homedir(), process.env, (fraction) => show(`Reading your agents… ${Math.floor(fraction * 100)}%`));
   show("");
-  for (const problem of problems) say(`! ${problem}. Its agents are missing from this map. Please report it: https://github.com/attunehq/swarms/issues`);
+  for (const problem of problems) say(`! ${problem}.`);
+  if (problems.length > 0) say("  If that keeps happening, please report it: https://github.com/attunehq/swarms/issues");
   if (found.length === 0) throw new Problem("There are no agents to draw: Claude Code, Codex, Antigravity, and T3 Code have nothing saved on this computer.");
   return records;
 }
@@ -93,7 +95,8 @@ function readExport(file: string): Records {
   try {
     records = JSON.parse(readFileSync(file, "utf8")) as Records;
   } catch (error) {
-    throw new Problem(`${file} can't be read: ${(error as Error).message}`);
+    const code = (error as NodeJS.ErrnoException).code;
+    throw new Problem(code ? `${file} can't be read (${code}).` : `${file} isn't an export from agent-swarms.`);
   }
   if (records?.v !== 1 || !records.rows || Object.keys(emptyRows()).some((key) => !Array.isArray(records.rows[key as keyof Records["rows"]]))) {
     throw new Problem(`${file} isn't an export from this version of agent-swarms.`);
@@ -123,9 +126,9 @@ function keepingTip(): string | null {
 
 function summary(map: SwarmMap, counted: Count): string {
   const f = facts(map);
-  const messages = f.messages > 0 ? `, and ${plural(f.messages, "message")} from you` : "";
+  const messages = f.messages > 0 ? `You sent them ${plural(f.messages, "message")}.` : "";
   const out = [...counted.leftOut.values()].reduce((a, b) => a + b, 0);
-  return `${plural(f.agents, "agent")} in ${plural(f.swarms, "swarm")}${messages}.${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
+  return `${plural(f.agents, "agent")}: ${makeup(f)}. ${messages}${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
 }
 
 async function pickName(given: string | undefined, askFor: boolean): Promise<string> {
@@ -134,8 +137,8 @@ async function pickName(given: string | undefined, askFor: boolean): Promise<str
     if (problem) throw new Problem(`--name won't work: ${problem}.`);
     return given;
   }
+  if (!askFor) return "";
   const last = lastName();
-  if (!askFor) return last;
   for (;;) {
     const answer = await ask(last ? `Name to show on it [${last}], or - for none: ` : "Name to show on it, or Enter for none: ");
     const name = answer === "-" ? "" : answer || last;
@@ -176,7 +179,12 @@ async function main(): Promise<void> {
   }
   if (command === "export") {
     if (!target) throw new Problem("Where to? Run npx agent-swarms export <file>.");
-    writeFileSync(target, JSON.stringify(await readThisComputer()), { mode: 0o600 });
+    const records = JSON.stringify(await readThisComputer());
+    try {
+      writePrivate(target, records);
+    } catch (error) {
+      throw new Problem(`${target} can't be written (${(error as NodeJS.ErrnoException).code}).`);
+    }
     say(`Saved to ${target}. Copy it to your other computer and run: npx agent-swarms --with ${target}`);
     return say("Keep it private: unlike a published map, it has project names, folder names, and titles in it.");
   }
@@ -192,6 +200,9 @@ async function main(): Promise<void> {
   const make = (name: string) => toMap(counted, days, name);
   if (counted.agents.size === 0) throw new Problem("There are no agents to draw yet. Run a few and come back.");
 
+  const ran = [...counted.agents.values()].map((a) => day(a.t)).sort();
+  if (!ran.some((d) => d >= days.from && d <= days.to)) throw new Problem(`No agents started in that range. Yours run from ${ran[0]} to ${ran.at(-1)}.`);
+
   const { map, names } = make(await pickName(values.name, false));
   if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
   say(summary(map, counted));
@@ -202,12 +213,12 @@ async function main(): Promise<void> {
     // In the source folder the built page is next door; in the package it is beside this file.
     const template = readFileSync(new URL(import.meta.url.endsWith(".ts") ? "../dist/page.html" : "./page.html", import.meta.url), "utf8");
     const data = JSON.stringify({ map, names, layout: layOut(map) }).replaceAll("<", "\\u003c");
-    writeFileSync(file, template.replace("/*DATA*/", () => data), { mode: 0o600 });
+    writePrivate(file, template.replace("/*DATA*/", () => data));
     say(`Your map is at ${file}`);
     if (!values["no-open"]) open(file);
     const tip = keepingTip();
     if (tip) say(`\n${tip}`);
-    if (!interactive) return say("\nTo get a link you can share: npx agent-swarms publish");
+    if (!interactive && !values.yes) return say("\nTo get a link you can share: npx agent-swarms publish");
   }
   if (!values.yes) {
     say(`\nPublishing puts the dots, lines, and colors at ${SITE.replace("https://", "")}, where anyone with the link can see them.`);
@@ -220,7 +231,7 @@ async function main(): Promise<void> {
 if (!isWorker) {
   main().catch((error: unknown) => {
     const expected = error instanceof Problem || error instanceof SiteError;
-    say(expected ? error.message : `Something went wrong. Please report it at https://github.com/attunehq/swarms/issues\n\n${error instanceof Error ? error.stack : String(error)}`);
+    say(expected ? error.message : `Something went wrong. Please report it at https://github.com/attunehq/swarms/issues\n\n${(error instanceof Error ? error.stack! : String(error)).replaceAll(homedir(), "~")}`);
     process.exitCode = 1;
   });
 }

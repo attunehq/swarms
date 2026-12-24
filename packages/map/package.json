@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./viewer": "./src/viewer.ts",
+    "./key": "./src/key.ts",
     "./viewer.css": "./src/viewer.css"
   },
   "scripts": {

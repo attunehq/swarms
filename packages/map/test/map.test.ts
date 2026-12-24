@@ -74,7 +74,7 @@ test("the words about a map", () => {
   const map = sample();
   assert.equal(headline(map), "One Sam, 6 agents");
   assert.equal(headline({ ...alone(1), name: "" }), "1 agent");
-  assert.equal(lead(map), "Every coding agent still on record from 3 weeks on two computers, in 3 swarms. A swarm is one agent plus everything it started. Much of what ran before October 12 is missing.");
+  assert.equal(lead(map), "Every coding agent still on record from 3 weeks on two computers: 1 swarm, and 2 agents that worked alone. A swarm is an agent and everything it started. Much of what ran before October 12 is missing.");
   assert.deepEqual(computerNames({ ...map, computers: ["mac", "windows", "mac"] }), ["Mac 1", "Windows PC", "Mac 2"]);
   const f = facts(map);
   assert.deepEqual([f.messages, f.messaged, f.byModel, [...f.swarmSizes]], [5, 2, [2, 2, 1, 1], [[0, 4], [4, 1], [5, 1]]]);

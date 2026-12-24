@@ -1,7 +1,7 @@
 import { closeSync, existsSync, openSync, readdirSync, readFileSync, readSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { Claude, Mail } from "../records.ts";
-import { day, isHelper, need, path, time } from "./shared.ts";
+import { day, isAutomatic, isHelper, need, path, time } from "./shared.ts";
 
 /** A file's lines, a piece at a time: transcripts can add up to many gigabytes. */
 function* lines(file: string, chunk: Buffer): Generator<Buffer> {
@@ -47,7 +47,7 @@ export function isPrompt(line: Line): boolean {
   if (Array.isArray(content) && content.some((part) => part.type === "tool_result")) return false;
   const text = textOf(line).trim();
   const image = Array.isArray(content) && content.some((part) => part.type === "image");
-  return text ? !/^(<[a-z][a-z-]*>|\[Request interrupted|Caveat: The messages below)/.test(text) : image;
+  return text ? !/^(<[a-z][a-z-]*>|\[Request interrupted|Caveat: The messages below)/.test(text) && !isAutomatic(text) : image;
 }
 
 type Prompt = { id: string | null; day: string };
@@ -123,9 +123,10 @@ export function listTranscripts(roots: string[]): Transcript[] {
   );
 }
 
-export function readTranscripts(files: Transcript[], home: string, projectOf: (cwd: string | null) => string | null, progress: (bytes: number) => void): Read[] {
+export function readTranscripts(files: Transcript[], home: string, projectOf: (cwd: string | null) => string | null, progress: (bytes: number) => void): { read: Read[]; unread: number } {
   const chunk = Buffer.allocUnsafe(1 << 20);
-  return files.flatMap(({ root, name, size }) => {
+  let unread = 0;
+  const read = files.flatMap(({ root, name, size }) => {
     progress(size);
     const parts = name.split("/");
     const stem = basename(name, ".jsonl");
@@ -135,8 +136,8 @@ export function readTranscripts(files: Transcript[], home: string, projectOf: (c
     try {
       found = readTranscript(join(root, name), chunk);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return []; // Removed while we were reading.
-      throw error;
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") unread++; // Else it was removed while we were reading.
+      return [];
     }
     if (!found.first || !found.last) return []; // Settings only; no session.
     const cwd = path(found.cwd, home);
@@ -165,6 +166,7 @@ export function readTranscripts(files: Transcript[], home: string, projectOf: (c
     };
     return [{ row, prompts: agent ? [] : found.prompts }];
   });
+  return { read, unread };
 }
 
 export function fromTranscripts(read: Read[]): { claude: Claude[]; mail: Mail[] } {

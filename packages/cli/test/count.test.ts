@@ -56,6 +56,18 @@ describe("an agent recorded by two tools is counted once", () => {
   });
 });
 
+test("sessions copied to another computer count once, and so do their messages", () => {
+  const sent = (n: number) => ({ to: "s", day: "2026-10-01", n, from: null, kind: "person" as const });
+  const rows = { claude: [claude("s"), claude("s/z", { kind: "subagent", session: "s" })] };
+  const { agents, mail } = count([records({ ...rows, mail: [sent(2)] }), records({ ...rows, mail: [sent(3)] }, "two")]);
+  assert.deepEqual([[...agents.keys()], mail.map((m) => m.n)], [["s", "0/z"], [3]]);
+});
+
+test("a session from an app built on Claude's SDK is T3 Code's only in a folder T3 Code works in", () => {
+  const over = { threads: [thread("a")], claude: [claude("mine", { entry: "sdk-ts", cwd: "~/projects/proj" }), claude("app", { entry: "sdk-ts", cwd: "~/projects/other" })] };
+  assert.deepEqual(tree(over), { a: null, app: null });
+});
+
 test("sessions that did no work of their own are left out", () => {
   assert.deepEqual(tree({ threads: [thread("a", { ran: false })] }), {});
   assert.deepEqual(tree({ codex: [codex("c", { helper: true }), codex("d", { worked: false }), codex("e", { worked: null })] }), {});
@@ -72,6 +84,10 @@ describe("who started a command-line run", () => {
       }),
       { old: null, a: null, b: null, c: "a", late: null, s: "b", "gemini/g": "a", "gemini/h": "gemini/g" },
     );
+  });
+  test("a thread that works in its project's own folder", () => {
+    assert.deepEqual(tree({ threads: [thread("a")], codex: [codex("c", { cwd: "~/projects/proj/deep" })] }), { a: null, c: "a" });
+    assert.deepEqual(tree({ threads: [thread("a", { root: "~" })], codex: [codex("c")] }), { a: null, c: null });
   });
   test("works without T3 Code, whichever tool the person was in", () => {
     const open = { cwd: "~/projects/x", t: at(0), end: at(60) };

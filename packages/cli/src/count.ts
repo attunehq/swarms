@@ -48,7 +48,8 @@ export function count(all: Records[]): Count {
   const drafts = new Map<string, Draft>();
   const leftOut = new Map<string, number>();
   const leave = (why: string) => leftOut.set(why, (leftOut.get(why) ?? 0) + 1);
-  all.forEach(({ rows }, computer) => countComputer(computer, rows, drafts, leave));
+  const copies = new Map<string, string>();
+  all.forEach(({ rows }, computer) => countComputer(computer, rows, drafts, copies, leave));
 
   const agents = new Map<string, Agent>();
   // A parent that wasn't counted still tells which agents belong together.
@@ -78,18 +79,26 @@ export function count(all: Records[]): Count {
   }
   for (const a of agents.values()) a.project = agents.get(a.center)!.project;
 
-  const mail = all.flatMap(({ rows }) =>
-    rows.mail.filter((m) => agents.has(m.to)).map((m): Delivery & { person: boolean } => ({ to: m.to, from: m.from, day: m.day, n: m.n, person: m.kind === "person" })),
-  );
-  return {
-    computers: all.map((r) => r.computer),
-    agents,
-    mail: mail.filter((m) => m.person || (m.from !== null && agents.has(m.from))).map(({ person: _person, ...m }) => m),
-    leftOut,
-  };
+  return { computers: all.map((r) => r.computer), agents, mail: deliveries(all, agents), leftOut };
 }
 
-function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>, leave: (why: string) => void): void {
+/** Someone who copies their sessions between computers has the same messages on each, so the fullest copy counts. */
+function deliveries(all: Records[], agents: Map<string, Agent>): Delivery[] {
+  const most = new Map<string, Delivery>();
+  for (const { rows } of all) {
+    const here = new Map<string, Delivery>();
+    for (const m of rows.mail) {
+      if (!agents.has(m.to) || (m.kind !== "person" && (m.from === null || !agents.has(m.from)))) continue;
+      const key = [m.to, m.day, m.from].join("|");
+      const was = here.get(key);
+      here.set(key, { to: m.to, from: m.from, day: m.day, n: m.n + (was?.n ?? 0) });
+    }
+    for (const [key, m] of here) if (m.n > (most.get(key)?.n ?? 0)) most.set(key, m);
+  }
+  return [...most.values()];
+}
+
+function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>, copies: Map<string, string>, leave: (why: string) => void): void {
   const threads = new Map(rows.threads.map((t) => [t.id, t]));
   const usesT3 = threads.size > 0;
   // T3 Code makes a thread to hold each workflow. It isn't an agent.
@@ -116,7 +125,7 @@ function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>,
     const holder = t.parent ? threads.get(t.parent) : undefined;
     const workflow = holder !== undefined && isHolder(holder);
     if (workflow) workflowAgents.set(parent, (workflowAgents.get(parent) ?? 0) + 1);
-    add({ id: t.id, t: Date.parse(t.t), end: t.end ? Date.parse(t.end) : Infinity, model: modelOf(t.model, t.provider), title: t.title, project: t.project, parents: parent ? [parent] : [], hosts: parent ? null : t.tree, workflow });
+    add({ id: t.id, t: Date.parse(t.t), end: t.end ? Date.parse(t.end) : Infinity, model: modelOf(t.model, t.provider), title: t.title, project: t.project, parents: parent ? [parent] : [], hosts: parent ? null : (t.tree ?? t.root), workflow });
     own.push(t);
   }
 
@@ -139,9 +148,11 @@ function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>,
     threadOf.set(id, thread);
     same.add(id);
   };
-  const hosts = [...drafts.values()].filter((a) => a.computer === computer && a.hosts);
+  const hosts = [...drafts.values()].filter((a) => a.computer === computer && a.hosts && a.hosts !== "~");
   const startedByT3 = (c: Codex) => usesT3 && c.kind === "interactive" && c.app !== null && T3_APP.test(c.app);
-  const isT3Session = (c: Claude) => usesT3 && c.kind === "session" && (c.entry === "sdk-ts" || c.entry === "t3-code");
+  // Other apps are built on the same SDK. One is T3 Code's only if it ran where T3 Code works.
+  const folders = [...new Set(rows.threads.flatMap((t) => [t.tree, t.root]))].filter((f): f is string => f !== null && f !== "~");
+  const isT3Session = (c: Claude) => usesT3 && c.kind === "session" && (c.entry === "t3-code" || (c.entry === "sdk-ts" && folders.some((f) => within(c.cwd, f))));
   for (const c of rows.codex) if (!threadOf.has(c.id) && startedByT3(c)) alias(c.id, hostOf(hosts, c.cwd, Date.parse(c.t))?.id);
   for (const c of rows.claude) if (!threadOf.has(c.id) && !c.helper && isT3Session(c)) alias(c.id, hostOf(hosts, c.cwd, Date.parse(c.t))?.id);
   matchImportedCodex(rows, own, threadOf, taskOf, alias);
@@ -180,6 +191,8 @@ function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>,
     }
     const agentId = c.id.slice(c.id.indexOf("/") + 1);
     if (taskOf.has(agentId)) continue;
+    const copy = drafts.get(copies.get(agentId) ?? "");
+    if (copy && copy.computer !== computer && copy.t === draft.t) continue;
     const session = threadOf.get(c.session) ?? c.session;
     if (c.kind === "workflow") {
       // T3 Code numbers a workflow's agents its own way, so ids never match. Count only the
@@ -192,7 +205,14 @@ function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>,
     }
     const above = c.parent ? [taskOf.get(c.parent) ?? `${computer}/${c.parent}`] : [];
     // Resuming a session copies its subagents' transcripts, so the agent's own id is its identity.
-    add({ ...draft, id: `${computer}/${agentId}`, model: modelOf(c.model, "claude"), title: c.title || (c.kind === "workflow" ? "Workflow agent" : "Subagent"), parents: [...above, session], workflow: c.kind === "workflow" });
+    add({ ...draft, id: subagent(agentId), model: modelOf(c.model, "claude"), title: c.title || (c.kind === "workflow" ? "Workflow agent" : "Subagent"), parents: [...above, session], workflow: c.kind === "workflow" });
+  }
+
+  /** Remembers which computer had a subagent first, since a copied transcript is the same agent. */
+  function subagent(agentId: string): string {
+    const id = `${computer}/${agentId}`;
+    if (!copies.has(agentId)) copies.set(agentId, id);
+    return id;
   }
 
   for (const g of rows.gemini) {
@@ -205,9 +225,11 @@ function countComputer(computer: number, rows: Rows, drafts: Map<string, Draft>,
   }
 }
 
+const within = (folder: string | null, above: string | null) => folder !== null && above !== null && `${folder}/`.startsWith(`${above}/`);
+
 /** The agent that was working in a folder at some moment. The latest to start, if there were several. */
 function hostOf<T extends Pick<Draft, "hosts" | "t" | "end">>(hosts: T[], folder: string | null, t: number): T | undefined {
-  const open = hosts.filter((h) => folder !== null && `${folder}/`.startsWith(`${h.hosts}/`) && h.t <= t && t <= h.end + HOUR);
+  const open = hosts.filter((h) => within(folder, h.hosts) && h.t <= t && t <= h.end + HOUR);
   return open.length > 0 ? open.reduce((a, b) => (b.t > a.t ? b : a)) : undefined;
 }
 

@@ -27,6 +27,7 @@ try {
   assert.deepEqual([map.name, map.agents.parent, map.agents.messages], ["Sam", [-1], [1]]);
   run("--no-open");
   assert.match(readFileSync(join(home, ".swarms", "map.html"), "utf8"), /"messages":\[1\]/);
+  assert.throws(() => run("--from 2020-01-01 --to 2020-01-02"), "there is nothing to draw in that range");
   assert.throws(() => run("publish"), "publishing asks first, and here nobody can answer");
   console.log("The packed command works.");
 } finally {

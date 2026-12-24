@@ -1,4 +1,5 @@
-import { isId, load, type Saved } from "./store.ts";
+import { isId } from "@swarms/map/key";
+import { load, type Saved } from "./store.ts";
 
 export const tag = (id: string) => `map-${id}`;
 
@@ -13,6 +14,8 @@ export const kept = (id: string) => ({
 });
 
 export const problem = (status: number, error: string) => Response.json({ error }, { status, headers: { "cache-control": "no-store" } });
+
+export const keyOf = (request: Request) => /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
 
 /** The map a path names, or null if there is none. */
 export const find = async (id: string | undefined): Promise<{ id: string; saved: Saved } | null> => {

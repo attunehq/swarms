@@ -6,10 +6,11 @@ import { after, before, test } from "node:test";
 import { gzipSync } from "node:zlib";
 import type { APIContext } from "astro";
 import { alone, sample } from "../../packages/map/test/sample.ts";
+import { idOf, isId, newKey } from "@swarms/map/key";
 import { DELETE } from "../src/pages/api/maps/[id].ts";
 import { POST } from "../src/pages/api/maps/index.ts";
 import { find } from "../src/lib/respond.ts";
-import { hash, isId, load, newId, store } from "../src/lib/store.ts";
+import { hash, load, store } from "../src/lib/store.ts";
 
 // With no Blob store set up, maps go in a folder where the site runs.
 const was = process.cwd();
@@ -21,16 +22,18 @@ after(() => {
 });
 
 const url = new URL("https://swarms.example/api/maps");
-const publish = async (body: BodyInit) => POST({ url, request: new Request(url, { method: "POST", body }) } as APIContext);
+const publish = async (body: BodyInit, key: string | null = newKey()) =>
+  POST({ url, request: new Request(url, { method: "POST", body, headers: key ? { authorization: `Bearer ${key}` } : {} }) } as APIContext);
 const zip = (value: unknown) => new Uint8Array(gzipSync(JSON.stringify(value)));
 const remove = async (id: string, key?: string) =>
   DELETE({ params: { id }, request: new Request(url, { method: "DELETE", headers: key ? { authorization: `Bearer ${key}` } : {} }) } as unknown as APIContext);
 
 test("a published map can be found, and only its key deletes it", async () => {
-  const response = await publish(zip(sample()));
+  const key = newKey();
+  const response = await publish(zip(sample()), key);
   assert.equal(response.status, 201);
-  const { id, url: link, key } = (await response.json()) as { id: string; url: string; key: string };
-  assert.equal(link, `https://swarms.example/${id}`);
+  const id = idOf(key);
+  assert.deepEqual(await response.json(), { id, url: `https://swarms.example/${id}` });
 
   const { saved } = (await find(id))!;
   assert.deepEqual([saved.map, saved.layout.x.length], [sample(), 6]);
@@ -43,8 +46,21 @@ test("a published map can be found, and only its key deletes it", async () => {
   assert.equal((await remove(id, key)).status, 404);
 });
 
+test("sending a map again lands in the same place and changes nothing", async () => {
+  const key = newKey();
+  await publish(zip(sample()), key);
+  const { at } = (await find(idOf(key)))!.saved;
+  const again = await publish(zip({ ...sample(), name: "Other" }), key);
+  assert.deepEqual([again.status, ((await again.json()) as { id: string }).id], [201, idOf(key)]);
+  const { saved } = (await find(idOf(key)))!;
+  assert.deepEqual([saved.at, saved.map.name], [at, sample().name]);
+  for (const bad of [null, "short", `${key}x`]) assert.equal((await publish(zip(sample()), bad)).status, 401);
+});
+
 test("a deletion that stopped halfway hides the map, and its key can finish it", async () => {
-  const { id, key } = (await (await publish(zip(sample()))).json()) as { id: string; key: string };
+  const key = newKey();
+  const id = idOf(key);
+  await publish(zip(sample()), key);
   await store(id, { deleted: true, keyHash: hash(key) });
   assert.equal(await find(id), null);
   assert.equal((await remove(id, "wrong")).status, 403);
@@ -71,5 +87,5 @@ test("what isn't a map is refused, with a reason", async () => {
 
 test("an id can't reach outside the store, and new ones are always valid", async () => {
   for (const id of ["../../etc/passwd", "a", "", undefined, "abcdefghijk/"]) assert.equal(isId(id), false);
-  for (let i = 0; i < 500; i++) assert.ok(isId(newId()));
+  for (let i = 0; i < 500; i++) assert.ok(isId(idOf(newKey())));
 });

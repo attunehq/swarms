@@ -19,9 +19,9 @@ export function scene(map: SwarmMap, layout: Layout): Scene {
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
   for (const x of layout.x) [x0, x1] = [Math.min(x0, x), Math.max(x1, x)];
   for (const y of layout.y) [y0, y1] = [Math.min(y0, y), Math.max(y1, y)];
-  // Small swarms would otherwise be blown up until a handful of dots fill the page.
-  const pad = Math.max(8, (260 - (x1 - x0)) / 2);
-  return { map, layout, center: centers(map), size: dotSizes(map), box: { x0: x0 - pad, x1: x1 + pad, y0: y0 - 8, y1: y1 + 8 } };
+  // A few dots would otherwise be blown up until they fill the page.
+  const [wide, tall] = [Math.max(8, (110 - (x1 - x0)) / 2), Math.max(8, (56 - (y1 - y0)) / 2)];
+  return { map, layout, center: centers(map), size: dotSizes(map), box: { x0: x0 - wide, x1: x1 + wide, y0: y0 - tall, y1: y1 + tall } };
 }
 
 /** Where the map sits on a canvas: `scale` is pixels per layout unit before zooming. */
@@ -48,10 +48,10 @@ export function fit(s: Scene, width: number, weight = 1): View {
   const small = css < 600;
   const person = s.map.agents.messages.some((n) => n > 0);
   const top = (person ? (small ? 64 : 92) : 10) * weight;
-  const scale = (Math.min(3, Math.min(css - 24, 1130) / (s.box.x1 - s.box.x0))) * weight;
+  const scale = (Math.min(5, Math.min(css - 24, 1130) / (s.box.x1 - s.box.x0))) * weight;
   return {
     width, height: Math.round((s.box.y1 - s.box.y0) * scale + top + 10 * weight), scale, middle: width / 2, top,
-    bar: (small ? 34 : 44) * weight, barWidth: Math.min(css * 0.5, 520) * weight, weight, zoom: 1, panX: 0, panY: 0,
+    bar: (small ? 34 : 44) * weight, barWidth: Math.min(css * 0.5, 520, ((s.box.x1 - s.box.x0) * scale * 0.8) / weight) * weight, weight, zoom: 1, panX: 0, panY: 0,
   };
 }
 
@@ -85,6 +85,8 @@ export function paint(g: Canvas2D, s: Scene, v: View, palette: Palette, shown: S
   const visible = parent.map((_, i) => shown.agent(i));
   // Lines are fainter on a phone, where the same number of them share far fewer pixels.
   const faint = v.width / weight < 600 ? 0.6 : 1;
+  // A few messages would get lost at the strength that suits thousands.
+  const few = Math.max(0, 1 - messages.reduce((n, m) => n + (m > 0 ? 1 : 0), 0) / 200);
 
   if (shown.links) {
     g.strokeStyle = palette.link;
@@ -127,8 +129,8 @@ export function paint(g: Canvas2D, s: Scene, v: View, palette: Palette, shown: S
       const [x, y] = [at.x(i), at.y(i)];
       const from = barX + ((s.layout.x[i]! - cx) / half) * (v.barWidth / 2) * zoom;
       const bend = barY + (y - barY) * 0.45;
-      g.globalAlpha = Math.min(0.55, 0.1 + n / 70) * faint;
-      g.lineWidth = Math.min(2.4, 0.4 + n / 30) * weight;
+      g.globalAlpha = Math.min(0.55, 0.1 + few * 0.35 + n / 70) * faint;
+      g.lineWidth = Math.min(2.4, 0.4 + few + n / 30) * weight;
       g.beginPath();
       g.moveTo(from, barY);
       g.bezierCurveTo(from, bend, x, bend, x, y);

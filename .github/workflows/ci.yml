@@ -26,9 +26,15 @@ jobs:
       - run: npm run check
       # What npm would install, run the way a person runs it.
       - run: npm run try -w agent-swarms
-      # The command works on older versions than the site's framework does.
+      # The packed command works on older versions than the tests and the site do.
       - uses: actions/setup-node@v6
         with:
-          node-version: 22.18
-      - run: npm test -w agent-swarms
-      - run: npm run try -w agent-swarms
+          node-version: 22.15.0
+      - run: node --experimental-strip-types try.ts
+        working-directory: packages/cli
+      # On anything older still, it says what to do.
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 18
+      - run: node packages/cli/dist/start.js 2>&1 | grep "needs Node 22.15"
+        shell: bash

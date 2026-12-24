@@ -1,5 +1,5 @@
 ---
-import { facts, headline } from "@swarms/map";
+import { facts, headline, MODELS } from "@swarms/map";
 import Base from "../layouts/Base.astro";
 import example from "../example.ts";
 
@@ -13,9 +13,13 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
     <div class="hero">
       <h1>Every coding agent you’ve run, on one map</h1>
       <p class="lead">An agent starts other agents, and those start more. Swarms finds them all in what Claude Code, Codex, and Antigravity saved on your computer, and draws a dot for each one.</p>
+      <p class="trust small">Nothing is uploaded unless you publish. Needs Node 22.15 or newer. <a href="https://github.com/attunehq/swarms">Read the source</a></p>
       <canvas id="hero" aria-hidden="true" data-src="/example.json"></canvas>
       <div class="bar"><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
-      <p class="caption small">This one is real: {headline(example.map, f)}.</p>
+      <div class="caption small">
+        <p>This one is real:<br />{headline(example.map, f)}</p>
+        <p class="key">{MODELS.map((name, m) => f.byModel[m]! > 0 && <span><i style={`background: var(--${name.toLowerCase()})`} />{name}</span>)}<span><i class="line" />Messages you sent</span></p>
+      </div>
     </div>
 
     <div class="wrap">
@@ -23,7 +27,7 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
         <div>
           <h2>Look first, then share</h2>
           <p>The map opens as a page on your own computer. Zoom in, light up a week, see which agents started swarms and which worked alone.</p>
-          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and only you can take it down.</p>
+          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and you can take it down any time from the computer that published it.</p>
         </div>
         <img src="/card.jpg?example" alt={`The picture a shared link shows: ${headline(example.map, f)}, beside the map.`} width="2400" height="1260" loading="lazy" />
       </section>
@@ -38,8 +42,9 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
               <li>A dot for each agent: Claude, Codex, Gemini, or other</li>
               <li>Which dot started which, and the week it started</li>
               <li>Which dots worked on the same project, by number</li>
-              <li>How many messages you sent each one</li>
-              <li>Mac, Windows, or Linux</li>
+              <li>Which dots were one automation’s separate runs</li>
+              <li>How many messages you sent each one, and which ones messaged each other across swarms</li>
+              <li>Which computer each ran on, by number, and whether that’s a Mac, Windows, or Linux</li>
               <li>A name, if you give one</li>
             </ul>
           </div>
@@ -60,7 +65,7 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
       <section class="split">
         <div>
           <h2>What it reads</h2>
-          <p>Claude Code, Codex, Antigravity, and T3 Code, on macOS, Windows, and Linux. It needs Node 22.18 or newer, changes none of their files, and takes a few seconds.</p>
+          <p>Claude Code, Codex, Antigravity, and T3 Code, on macOS, Windows, and Linux. It changes none of their files, and takes a few seconds.</p>
           <p>Claude Code deletes sessions after 30 days. Set <code>cleanupPeriodDays</code> in its settings to keep them, and your next map will be bigger.</p>
         </div>
         <div>
@@ -83,15 +88,24 @@ npx agent-swarms --with laptop.json</code></pre>
 
 <style>
   .hero { position: relative; text-align: center; overflow: clip; }
-  .hero h1 { font-size: clamp(38px, 6.4vw, 76px); max-width: 15ch; margin: 0 auto 18px; padding: clamp(40px, 8vh, 88px) var(--gutter) 0; }
+  .hero h1 { font-size: clamp(38px, 6.4vw, 76px); max-width: 21ch; margin: 0 auto 16px; padding: clamp(32px, 6vh, 64px) var(--gutter) 0; }
   .hero .lead { margin: 0 auto; max-width: 56ch; padding-inline: var(--gutter); }
   /* The command is the pink bar that stands for you on every map, so the lines start from it. */
-  .hero canvas { display: block; width: 100%; margin-top: 34px; aspect-ratio: 1; }
+  .trust { max-width: none; margin: 14px 0 0; padding-inline: var(--gutter); }
+  .hero canvas { display: block; width: 100%; margin-top: 22px; aspect-ratio: 1; }
   .bar { position: absolute; left: 50%; translate: -50% 0; display: flex; align-items: center; justify-content: space-between; height: 60px; padding-left: 22px; width: min(520px, 100% - 2 * var(--gutter)); border-radius: 12px; background: var(--person); color: var(--bg); }
   .bar code { font-size: clamp(17px, 2.4vw, 20px); font-weight: 600; }
   .bar button { height: 100%; padding: 0 20px; color: inherit; font-weight: 700; }
   .bar button:focus-visible { outline-color: var(--bg); outline-offset: -6px; }
-  .caption { max-width: none; margin: 10px 0 0; padding-inline: var(--gutter); }
+  .caption { padding: 10px var(--gutter) 0; }
+  .caption p { max-width: none; margin: 0; }
+  .key { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; }
+  .key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+  .key .line { width: 18px; height: 3px; border-radius: 2px; vertical-align: 3px; background: var(--person); }
+  @media (min-width: 1100px) {
+    .caption { position: absolute; left: max(var(--gutter), 50% - 590px); width: 250px; padding: 0; text-align: left; }
+    .key { justify-content: flex-start; margin-top: 4px; }
+  }
   section { padding-top: clamp(56px, 8vw, 104px); }
   .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 28px 56px; align-items: center; }
   .split:not(:has(img)) { align-items: start; }
@@ -111,13 +125,20 @@ npx agent-swarms --with laptop.json</code></pre>
   copies();
   const canvas = document.getElementById("hero") as HTMLCanvasElement;
   const bar = document.querySelector<HTMLElement>(".bar")!;
+  const caption = document.querySelector<HTMLElement>(".caption")!;
+  // Nobody runs this on a phone, so there the button sends it to a computer.
+  if (matchMedia("(pointer: coarse)").matches && "share" in navigator) {
+    const send = bar.querySelector("button")!;
+    send.textContent = "Send to computer";
+    send.onclick = () => navigator.share({ text: "npx agent-swarms", url: "https://swarms.attune.inc" }).catch(() => {});
+  }
   const { map, layout } = (await (await fetch(canvas.dataset.src!)).json()) as { map: SwarmMap; layout: Layout };
   const s = scene(map, layout);
   const dark = matchMedia("(prefers-color-scheme: dark)");
 
   function draw(): void {
     const width = canvas.clientWidth;
-    const top = width < 600 ? 120 : 190;
+    const top = width < 600 ? 112 : 160;
     const scale = Math.min(width - 24, 1240) / (s.box.x1 - s.box.x0);
     const height = Math.round((s.box.y1 - s.box.y0) * scale + top + 8);
     const density = Math.min(devicePixelRatio || 1, 2);
@@ -125,6 +146,7 @@ npx agent-swarms --with laptop.json</code></pre>
     canvas.height = height * density;
     canvas.style.aspectRatio = `${width} / ${height}`;
     bar.style.top = `${canvas.offsetTop}px`;
+    caption.style.top = `${canvas.offsetTop + 4}px`;
     const g = canvas.getContext("2d")!;
     g.setTransform(density, 0, 0, density, 0, 0);
     const view = { width, height, scale, middle: width / 2, top, bar: 50, barWidth: bar.offsetWidth - 24, weight: 1, zoom: 1, panX: 0, panY: 0 };

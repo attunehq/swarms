@@ -21,7 +21,8 @@ export function computerNames(map: SwarmMap): string[] {
   });
 }
 
-export type Facts = { agents: number; swarms: number; messages: number; messaged: number; links: number; byModel: number[]; swarmSizes: Map<number, number> };
+/** A swarm is an agent and the ones it started, so an agent that started none is `alone`, not a swarm. */
+export type Facts = { agents: number; swarms: number; alone: number; messages: number; messaged: number; links: number; byModel: number[]; swarmSizes: Map<number, number> };
 
 export function facts(map: SwarmMap): Facts {
   const swarmSizes = new Map<number, number>();
@@ -34,8 +35,13 @@ export function facts(map: SwarmMap): Facts {
     messages += n;
     if (n > 0) messaged++;
   });
-  return { agents: map.agents.parent.length, swarms: swarmSizes.size, messages, messaged, links: map.links.length, byModel, swarmSizes };
+  const alone = [...swarmSizes.values()].filter((n) => n === 1).length;
+  return { agents: map.agents.parent.length, swarms: swarmSizes.size - alone, alone, messages, messaged, links: map.links.length, byModel, swarmSizes };
 }
+
+/** "591 swarms, and 2,074 agents that worked alone" */
+export const makeup = (f: Facts) =>
+  [f.swarms > 0 && plural(f.swarms, "swarm"), f.alone > 0 && `${plural(f.alone, "agent")} that worked alone`].filter(Boolean).join(", and ");
 
 export const headline = (map: SwarmMap, f = facts(map)) => (map.name ? `One ${map.name}, ${plural(f.agents, "agent")}` : plural(f.agents, "agent"));
 
@@ -44,7 +50,8 @@ export function lead(map: SwarmMap, f = facts(map)): string {
   const words = ["", "one computer", "two computers", "three computers", "four computers", "five computers"][computers] ?? `${computers} computers`;
   const since = map.weeks === 1 ? `the week of ${date(weekStart(map, 0))}` : `${map.weeks} weeks`;
   return (
-    `Every coding agent still on record from ${since} on ${words}, in ${plural(f.swarms, "swarm")}. A swarm is one agent plus everything it started.` +
+    `Every coding agent still on record from ${since} on ${words}: ${makeup(f)}.` +
+    (f.swarms > 0 ? " A swarm is an agent and everything it started." : "") +
     (map.partialBefore > 0 ? ` Much of what ran before ${date(weekStart(map, map.partialBefore), { month: "long", day: "numeric" })} is missing.` : "")
   );
 }

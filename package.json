@@ -10,7 +10,8 @@
     "check": "npm run typecheck && npm test && npm run build",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm test --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "deploy": "node deploy.ts"
   },
   "engines": {
     "node": ">=22.18"

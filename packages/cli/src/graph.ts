@@ -68,7 +68,8 @@ export function toMap(count: Count, range: Range, name: string): { map: SwarmMap
     .sort((a, b) => perSwarm.get(b.id)! - perSwarm.get(a.id)! || projectAt.get(a.project)! - projectAt.get(b.project)! || MODELS.indexOf(a.model) - MODELS.indexOf(b.model) || (a.id < b.id ? -1 : 1));
   for (let i = 0; i < order.length; i++) {
     const below = children.get(order[i]!.id);
-    if (below) order.push(...below.sort((a, b) => MODELS.indexOf(a.model) - MODELS.indexOf(b.model) || week(a) - week(b) || (a.id < b.id ? -1 : 1)));
+    below?.sort((a, b) => MODELS.indexOf(a.model) - MODELS.indexOf(b.model) || week(a) - week(b) || (a.id < b.id ? -1 : 1));
+    for (const a of below ?? []) order.push(a);
   }
   const at = new Map(order.map((a, i) => [a.id, i]));
 
