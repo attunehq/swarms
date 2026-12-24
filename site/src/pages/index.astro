@@ -1,0 +1,140 @@
+---
+import { facts, headline } from "@swarms/map";
+import Base from "../layouts/Base.astro";
+import example from "../example.ts";
+
+const f = facts(example.map);
+const PROMPT = "Run `npx -y agent-swarms --no-open` to draw a map of every coding agent I’ve run on this computer. Tell me where it saved the page and what it found. Don’t publish it unless I say so.";
+Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000");
+---
+<Base title="Swarms: every coding agent you’ve run, on one map" description="One command turns what Claude Code, Codex, and Antigravity saved on your computer into a map you can explore and share." image="/card.jpg" imageAlt="A map of thousands of coding agents, each one a dot, in clusters around the agents that started them." path="/">
+  <link slot="head" rel="preload" href="/example.json" as="fetch" crossorigin="anonymous" />
+  <main>
+    <div class="hero">
+      <h1>Every coding agent you’ve run, on one map</h1>
+      <p class="lead">An agent starts other agents, and those start more. Swarms finds them all in what Claude Code, Codex, and Antigravity saved on your computer, and draws a dot for each one.</p>
+      <canvas id="hero" aria-hidden="true" data-src="/example.json"></canvas>
+      <div class="bar"><code>npx agent-swarms</code><button type="button" data-copy="npx agent-swarms">Copy</button></div>
+      <p class="caption small">This one is real: {headline(example.map, f)}.</p>
+    </div>
+
+    <div class="wrap">
+      <section class="split">
+        <div>
+          <h2>Look first, then share</h2>
+          <p>The map opens as a page on your own computer. Zoom in, light up a week, see which agents started swarms and which worked alone.</p>
+          <p>If you want to show someone, publish it. You get a link that unfolds into a picture on X, Bluesky, LinkedIn, and Slack, and only you can take it down.</p>
+        </div>
+        <img src="/card.jpg?example" alt={`The picture a shared link shows: ${headline(example.map, f)}, beside the map.`} width="2400" height="1260" loading="lazy" />
+      </section>
+
+      <section>
+        <h2>What a published map says about you</h2>
+        <p>It’s the shape of your swarms and nothing they were about.</p>
+        <div class="two">
+          <div>
+            <h3>In it</h3>
+            <ul>
+              <li>A dot for each agent: Claude, Codex, Gemini, or other</li>
+              <li>Which dot started which, and the week it started</li>
+              <li>Which dots worked on the same project, by number</li>
+              <li>How many messages you sent each one</li>
+              <li>Mac, Windows, or Linux</li>
+              <li>A name, if you give one</li>
+            </ul>
+          </div>
+          <div>
+            <h3>Never in it</h3>
+            <ul>
+              <li>Prompts, replies, or code</li>
+              <li>Titles of sessions or threads</li>
+              <li>Names of projects, folders, or computers</li>
+              <li>Dates or times more exact than the week</li>
+              <li>Accounts or email addresses</li>
+            </ul>
+          </div>
+        </div>
+        <p>Run <code>npx agent-swarms --json</code> to read exactly what would be uploaded.</p>
+      </section>
+
+      <section class="split">
+        <div>
+          <h2>What it reads</h2>
+          <p>Claude Code, Codex, Antigravity, and T3 Code, on macOS, Windows, and Linux. It needs Node 22.18 or newer, changes none of their files, and takes a few seconds.</p>
+          <p>Claude Code deletes sessions after 30 days. Set <code>cleanupPeriodDays</code> in its settings to keep them, and your next map will be bigger.</p>
+        </div>
+        <div>
+          <h2>Have more than one computer?</h2>
+          <p>Export from the others, then draw them all together.</p>
+          <pre><code>npx agent-swarms export laptop.json
+npx agent-swarms --with laptop.json</code></pre>
+        </div>
+      </section>
+
+      <section>
+        <h2>Or have an agent do it</h2>
+        <p>It’ll count itself.</p>
+        <blockquote>{PROMPT}</blockquote>
+        <button class="button" type="button" data-copy={PROMPT}>Copy prompt</button>
+      </section>
+    </div>
+  </main>
+</Base>
+
+<style>
+  .hero { position: relative; text-align: center; overflow: clip; }
+  .hero h1 { font-size: clamp(38px, 6.4vw, 76px); max-width: 15ch; margin: 0 auto 18px; padding: clamp(40px, 8vh, 88px) var(--gutter) 0; }
+  .hero .lead { margin: 0 auto; max-width: 56ch; padding-inline: var(--gutter); }
+  /* The command is the pink bar that stands for you on every map, so the lines start from it. */
+  .hero canvas { display: block; width: 100%; margin-top: 34px; aspect-ratio: 1; }
+  .bar { position: absolute; left: 50%; translate: -50% 0; display: flex; align-items: center; justify-content: space-between; height: 60px; padding-left: 22px; width: min(520px, 100% - 2 * var(--gutter)); border-radius: 12px; background: var(--person); color: var(--bg); }
+  .bar code { font-size: clamp(17px, 2.4vw, 20px); font-weight: 600; }
+  .bar button { height: 100%; padding: 0 20px; color: inherit; font-weight: 700; }
+  .bar button:focus-visible { outline-color: var(--bg); outline-offset: -6px; }
+  .caption { max-width: none; margin: 10px 0 0; padding-inline: var(--gutter); }
+  section { padding-top: clamp(56px, 8vw, 104px); }
+  .split { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 28px 56px; align-items: center; }
+  .split:not(:has(img)) { align-items: start; }
+  img { width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--line); display: block; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 12px 56px; margin: 14px 0 20px; }
+  ul { margin: 0; padding-left: 1.15em; }
+  li { margin: 5px 0; }
+  li::marker { color: var(--dim); }
+  pre { background: var(--field); border-radius: 10px; padding: 14px 16px; margin: 12px 0 0; overflow-x: auto; line-height: 1.8; }
+  blockquote { margin: 14px 0; padding: 16px 18px; max-width: 72ch; background: var(--field); border-radius: 10px; }
+</style>
+
+<script>
+  import { DARK, LIGHT, paint, scene, type Canvas2D, type Layout, type SwarmMap } from "@swarms/map";
+  import { copies } from "../lib/copy.ts";
+
+  copies();
+  const canvas = document.getElementById("hero") as HTMLCanvasElement;
+  const bar = document.querySelector<HTMLElement>(".bar")!;
+  const { map, layout } = (await (await fetch(canvas.dataset.src!)).json()) as { map: SwarmMap; layout: Layout };
+  const s = scene(map, layout);
+  const dark = matchMedia("(prefers-color-scheme: dark)");
+
+  function draw(): void {
+    const width = canvas.clientWidth;
+    const top = width < 600 ? 120 : 190;
+    const scale = Math.min(width - 24, 1240) / (s.box.x1 - s.box.x0);
+    const height = Math.round((s.box.y1 - s.box.y0) * scale + top + 8);
+    const density = Math.min(devicePixelRatio || 1, 2);
+    canvas.width = width * density;
+    canvas.height = height * density;
+    canvas.style.aspectRatio = `${width} / ${height}`;
+    bar.style.top = `${canvas.offsetTop}px`;
+    const g = canvas.getContext("2d")!;
+    g.setTransform(density, 0, 0, density, 0, 0);
+    const view = { width, height, scale, middle: width / 2, top, bar: 50, barWidth: bar.offsetWidth - 24, weight: 1, zoom: 1, panX: 0, panY: 0 };
+    paint(g as Canvas2D, s, view, dark.matches ? DARK : LIGHT, { agent: () => true, person: true, links: true, bar: false });
+  }
+  draw();
+  let width = innerWidth;
+  addEventListener("resize", () => {
+    if (innerWidth !== width) draw();
+    width = innerWidth;
+  });
+  dark.addEventListener("change", draw);
+</script>

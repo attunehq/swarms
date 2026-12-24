@@ -1,0 +1,17 @@
+{
+  "name": "@swarms/map",
+  "private": true,
+  "type": "module",
+  "description": "The map format, its layout, and how it is drawn. Bundled into the CLI and the site.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./viewer": "./src/viewer.ts",
+    "./viewer.css": "./src/viewer.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'test/*.test.ts'"
+  },
+  "dependencies": { "d3-force": "^3.0.1" },
+  "devDependencies": { "@types/d3-force": "^3.0.10", "@types/node": "^24.0.0", "typescript": "^6.0.3" }
+}

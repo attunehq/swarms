@@ -1,0 +1,5 @@
+body { font-family: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, sans-serif; }
+.site.small { display: flex; flex-wrap: wrap; gap: 6px 22px; padding-block: 56px 48px; }
+code { font: 500 .9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.command { display: inline-flex; align-items: center; background: var(--field); border-radius: 10px; padding-left: 16px; max-width: 100%; }
+.command code { white-space: nowrap; overflow-x: auto; }

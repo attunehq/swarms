@@ -1,0 +1,49 @@
+---
+import "@fontsource-variable/hanken-grotesk/index.css";
+import "@swarms/map/viewer.css";
+import "./base.css";
+
+type Props = { title: string; description: string; image: string; imageAlt: string; path: string; unlisted?: boolean };
+const { title, description, image, imageAlt, path, unlisted = false } = Astro.props;
+const absolute = (to: string) => new URL(to, Astro.site).href;
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={absolute(path)} />
+    {unlisted && <meta name="robots" content="noindex" />}
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Swarms" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={absolute(path)} />
+    <meta property="og:image" content={absolute(image)} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <meta name="theme-color" content="#101114" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <slot name="head" />
+    <script is:inline>
+      // Vercel Web Analytics: page views only, without cookies.
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    </script>
+    <script is:inline defer src="/_vercel/insights/script.js"></script>
+  </head>
+  <body>
+    <slot />
+    <footer class="wrap site small">
+      <span>Swarms by <a href="https://attune.inc">Attune</a></span>
+      <a href="https://github.com/attunehq/swarms">Source on GitHub</a>
+      <a href="https://github.com/attunehq/swarms#privacy">Privacy</a>
+      <slot name="footer" />
+    </footer>
+  </body>
+</html>

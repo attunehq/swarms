@@ -1,0 +1,63 @@
+/* The interactive map and the charts under it. The page around it sets the font and width. */
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #101114);
+  --ink: light-dark(#17181c, #f0f0ee);
+  --dim: light-dark(#5d6068, #a3a6ad);
+  --line: light-dark(#dfe0e4, #2c2e35);
+  --field: light-dark(#f4f4f6, #191b20);
+  --claude: light-dark(#f47230, #e76624);
+  --codex: light-dark(#257de0, #338ced);
+  --gemini: light-dark(#00b894, #00a888);
+  --other: light-dark(#8b8e96, #7d8089);
+  --person: light-dark(#c2185b, #ff6fa5);
+  --link: light-dark(#2b3350, #c9cee0);
+  --gutter: clamp(16px, 4vw, 40px);
+}
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 "Hanken Grotesk", system-ui, sans-serif; overflow-x: clip; }
+h1 { font-size: clamp(34px, 6vw, 56px); line-height: 1.04; letter-spacing: -.025em; margin: 0 0 14px; font-weight: 700; text-wrap: balance; }
+h2 { font-size: clamp(23px, 3.2vw, 31px); line-height: 1.15; letter-spacing: -.015em; margin: 0 0 8px; font-weight: 700; text-wrap: balance; }
+h3 { font-size: 17px; margin: 10px 0 4px; }
+p { margin: 0 0 12px; max-width: 66ch; }
+a { color: inherit; text-underline-offset: .18em; text-decoration-thickness: 1px; }
+.wrap { max-width: 1180px; margin: auto; padding-inline: var(--gutter); }
+.lead { font-size: clamp(17px, 2vw, 20px); line-height: 1.45; }
+.dim { color: var(--dim); }
+.small { font-size: 14px; color: var(--dim); }
+button, .button { font: inherit; font-size: 15px; font-weight: 500; color: var(--ink); background: none; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; }
+.button { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
+.button:hover { border-color: var(--dim); }
+:is(button, a, .week):focus-visible { outline: 3px solid var(--codex); outline-offset: 2px; }
+
+.swarms section { padding-top: clamp(44px, 7vw, 84px); }
+.swarms .controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 18px 0 10px; }
+.swarms .group { display: flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; max-width: 100%; flex-wrap: wrap; }
+.swarms .group button + button { border-left: 1px solid var(--line); }
+.swarms :is(.group, .controls) button:focus-visible { outline-offset: -3px; }
+.swarms .toggle { border: 1px solid var(--line); border-radius: 10px; }
+.swarms button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+.swarms .map { position: relative; margin-inline: calc(var(--gutter) * -1); }
+.swarms canvas { display: block; width: 100%; touch-action: pan-y; cursor: crosshair; }
+.swarms .zoom { position: absolute; right: 16px; bottom: 12px; background: var(--bg); }
+.swarms .zoom button { width: 46px; padding: 0; font-size: 20px; }
+.swarms .tip { position: absolute; pointer-events: none; background: var(--ink); color: var(--bg); font-size: 14px; line-height: 1.35; padding: 8px 11px; border-radius: 8px; max-width: 270px; z-index: 2; }
+.swarms .tip b { display: block; font-weight: 600; }
+.swarms .key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 14px; color: var(--dim); margin: 8px 0; }
+.swarms .key i { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.swarms .key .line { width: 20px; height: 3px; border-radius: 2px; vertical-align: 3px; }
+.swarms .rank { list-style: none; margin: 18px 0 0; padding: 0; }
+.swarms .rank li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; padding: 9px 0; }
+.swarms .rank b { font-weight: 600; overflow-wrap: anywhere; }
+.swarms .rank em { font-style: normal; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.swarms .rank .mix { display: flex; gap: 2px; grid-column: 1 / -1; }
+.swarms .rank .mix span { height: 9px; }
+.swarms .rank .mix span:last-child { border-radius: 0 4px 4px 0; }
+.swarms .rank small { grid-column: 1 / -1; font-size: 14px; color: var(--dim); }
+.swarms .weeks svg { display: block; width: 100%; font: 14px "Hanken Grotesk", system-ui, sans-serif; overflow: visible; }
+.swarms .weeks text { fill: var(--dim); }
+.swarms .weeks .note { fill: var(--ink); font-weight: 600; }
+.swarms .week { cursor: pointer; }
+.swarms .week:is(:hover, [aria-pressed=true]) .hit { fill: var(--field); }
+.swarms .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px 48px; margin-top: 12px; }
+@media (max-width: 600px) { .swarms .zoom { position: static; width: max-content; margin: 6px 16px 0 auto; } }

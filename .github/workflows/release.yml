@@ -1,0 +1,27 @@
+# Publishes the agent-swarms command to npm when a version tag is pushed. npm trusts this
+# workflow by name, so there is no token.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+      - run: npm ci
+      - name: Check that the tag matches the package
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./packages/cli/package.json').version")"
+      - run: npm run check
+      - run: npm run try -w agent-swarms
+      - run: npm publish -w agent-swarms --access public
+      - run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

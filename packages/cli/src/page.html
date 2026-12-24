@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Swarms</title>
+<style>/*STYLE*/
+header { padding-top: clamp(28px, 5vw, 56px); }
+.share { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 18px 0 0; }
+.share p { margin: 0; }
+.command { display: flex; align-items: center; background: var(--field); border-radius: 10px; padding-left: 14px; }
+.command code { font: 500 14px ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: nowrap; overflow-x: auto; }
+footer { padding: 48px 0 64px; }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1 id="title"></h1>
+  <p class="lead" id="lead"></p>
+  <div class="share">
+    <button class="button" id="save" type="button">Save picture</button>
+    <div class="command"><code id="command">npx agent-swarms publish</code><button id="copy" type="button">Copy</button></div>
+    <p class="small">gets you a link to share. This page is only on your computer.</p>
+  </div>
+</header>
+<main class="wrap"><div id="map"></div>
+<footer class="small">Made with <a href="https://swarms.attune.inc">Swarms</a> by <a href="https://attune.inc">Attune</a>.</footer></main>
+<script type="application/json" id="data">/*DATA*/</script>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
