@@ -17,8 +17,8 @@ jobs:
     name: check (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           # The oldest version the command supports, on one system. The newest on the others.
           node-version: ${{ matrix.os == 'ubuntu-latest' && '22.18' || '26' }}
