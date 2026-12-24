@@ -66,7 +66,7 @@ computers.
 
 Anyone with the link can see a published map. Links are long and random, search engines are asked not
 to list them, and there is no page that lists maps. The key that deletes a map is saved in
-`~/.swarms/published.json` on the computer that published it, and the site keeps only a hash of it.
+`~/.swarms/published` on the computer that published it, and the site keeps only a hash of it.
 The site counts page views without cookies.
 
 Two files are private, so don't share them: the map page on your own computer, which has project names

@@ -9,7 +9,7 @@ import { alone, sample } from "../../packages/map/test/sample.ts";
 import { DELETE } from "../src/pages/api/maps/[id].ts";
 import { POST } from "../src/pages/api/maps/index.ts";
 import { find } from "../src/lib/respond.ts";
-import { isId, newId } from "../src/lib/store.ts";
+import { hash, isId, load, newId, store } from "../src/lib/store.ts";
 
 // With no Blob store set up, maps go in a folder where the site runs.
 const was = process.cwd();
@@ -41,6 +41,15 @@ test("a published map can be found, and only its key deletes it", async () => {
   assert.equal((await remove(id, key)).status, 200);
   assert.equal(await find(id), null);
   assert.equal((await remove(id, key)).status, 404);
+});
+
+test("a deletion that stopped halfway hides the map, and its key can finish it", async () => {
+  const { id, key } = (await (await publish(zip(sample()))).json()) as { id: string; key: string };
+  await store(id, { deleted: true, keyHash: hash(key) });
+  assert.equal(await find(id), null);
+  assert.equal((await remove(id, "wrong")).status, 403);
+  assert.equal((await remove(id, key)).status, 200);
+  assert.equal(await load(id), null);
 });
 
 test("what isn't a map is refused, with a reason", async () => {
