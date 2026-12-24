@@ -59,7 +59,7 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
             </ul>
           </div>
         </div>
-        <p>Run <code>npx agent-swarms --json</code> to read exactly what would be uploaded.</p>
+        <p>Run <code>npx agent-swarms --json</code> to read it all before you publish. Past 25,000 agents, a map holds a sample of them and the totals.</p>
       </section>
 
       <section class="split">
@@ -74,6 +74,17 @@ Astro.response.headers.set("vercel-cdn-cache-control", "public, max-age=31536000
           <pre><code>npx agent-swarms export laptop.json
 npx agent-swarms --with laptop.json</code></pre>
         </div>
+      </section>
+
+      <section class="split">
+        <div>
+          <h2>Draw your whole team</h2>
+          <p>Each person makes a file with no names in it. Put everyone’s in a folder, and one command draws them together, whether that’s three people or a few thousand.</p>
+          <pre><code>npx agent-swarms --json &gt; sam.json
+npx agent-swarms team ./everyone</code></pre>
+          <p class="after">Every person is a circle of swarms, and nobody is named. The map stays on your computer unless you publish it. The one shown here is made up.</p>
+        </div>
+        <img src="/team.jpg" alt="A made-up team’s map: eight circles of swarms, one for each person, with pink lines running to each circle from its own part of the bar." width="1600" height="840" loading="lazy" />
       </section>
 
       <section>
@@ -115,6 +126,7 @@ npx agent-swarms --with laptop.json</code></pre>
   li { margin: 5px 0; }
   li::marker { color: var(--dim); }
   pre { background: var(--field); border-radius: 10px; padding: 14px 16px; margin: 12px 0 0; overflow-x: auto; line-height: 1.8; }
+  .after { margin-top: 12px; }
   blockquote { margin: 14px 0; padding: 16px 18px; max-width: 72ch; background: var(--field); border-radius: 10px; }
 </style>
 

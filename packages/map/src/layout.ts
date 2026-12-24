@@ -57,8 +57,10 @@ export function layOut(map: SwarmMap): Layout {
     const out = i ? 150 + 88 * Math.sqrt(i) : 0;
     return { p, r: Math.sqrt(area * 1.42), x: Math.cos(i * 2.4) * out, y: Math.sin(i * 2.4) * out };
   });
+  // A team's circles stand apart, so that each can be told from its neighbors.
+  const apart = map.whole?.team ? 13 : 3;
   forceSimulation(homes)
-    .force("collide", forceCollide<(typeof homes)[number]>((h) => h.r + 3).iterations(4))
+    .force("collide", forceCollide<(typeof homes)[number]>((h) => h.r + apart).iterations(4))
     .force("x", forceX(0).strength(0.06))
     .force("y", forceY(0).strength(0.075))
     .stop()
@@ -67,7 +69,7 @@ export function layOut(map: SwarmMap): Layout {
 
   swarms.sort((a, b) => b.n - a.n || a.center - b.center);
   if (swarms.length > CROWD) pack(swarms, home);
-  else settle(swarms, home, pulled(swarms, center, map.links));
+  else settle(swarms, home, pulled(swarms, center, map.links), map.whole?.team ? 0.14 : 0.05);
 
   const round = (n: number) => Math.round(n * 10) / 10;
   const swarmOf = new Map(swarms.map((s) => [s.center, s]));
@@ -92,7 +94,7 @@ function pulled(swarms: Circle[], center: number[], links: SwarmMap["links"]): P
 }
 
 /** Scatters swarms around their project, then lets them push each other into place. */
-function settle(swarms: Circle[], home: Map<number, Home>, pulls: Pull[]): void {
+function settle(swarms: Circle[], home: Map<number, Home>, pulls: Pull[], strength: number): void {
   let seed = 7;
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   for (const s of swarms) {
@@ -105,8 +107,8 @@ function settle(swarms: Circle[], home: Map<number, Home>, pulls: Pull[]): void 
   forceSimulation(swarms)
     .alphaDecay(1 - 0.001 ** (1 / 400))
     .force("collide", forceCollide<Circle>((s) => s.r + 0.7).iterations(3))
-    .force("x", forceX<Circle>((s) => home.get(s.project)!.x).strength(0.05))
-    .force("y", forceY<Circle>((s) => home.get(s.project)!.y).strength(0.05))
+    .force("x", forceX<Circle>((s) => home.get(s.project)!.x).strength(strength))
+    .force("y", forceY<Circle>((s) => home.get(s.project)!.y).strength(strength))
     .force("link", forceLink<Circle, Pull>(pulls).strength(0.02).distance((l) => (l.source as Circle).r + (l.target as Circle).r + 6))
     .stop()
     .tick(400);
