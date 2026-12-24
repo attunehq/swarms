@@ -1,0 +1,22 @@
+{
+  "name": "@swarms/site",
+  "private": true,
+  "type": "module",
+  "description": "swarms.attune.inc: the landing page, and the maps people publish.",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "typecheck": "astro check --minimumSeverity warning",
+    "test": "node --test 'test/*.test.ts'"
+  },
+  "dependencies": {
+    "@astrojs/vercel": "^12.0.3",
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@napi-rs/canvas": "^1.2.1",
+    "@swarms/map": "*",
+    "@vercel/blob": "^3.0.1",
+    "@vercel/functions": "^4.0.8",
+    "astro": "^7.5.3"
+  },
+  "devDependencies": { "@astrojs/check": "^0.9.12", "@types/node": "^24.19.5", "typescript": "^6.0.3" }
+}

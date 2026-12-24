@@ -1,0 +1,50 @@
+{
+  "name": "agent-swarms",
+  "version": "0.1.0",
+  "description": "See every coding agent you've run as one map. Reads Claude Code, Codex, Antigravity, and T3 Code on your computer.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "Attune",
+  "homepage": "https://swarms.attune.inc",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/attunehq/swarms.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "claude-code",
+    "codex",
+    "antigravity",
+    "gemini",
+    "t3-code",
+    "agents",
+    "subagents",
+    "visualization"
+  ],
+  "bin": {
+    "swarms": "dist/swarms.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "node src/bin.ts",
+    "build": "node build.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node --test 'test/*.test.ts'",
+    "prepack": "npm run build",
+    "try": "node try.ts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^5.3.1",
+    "@swarms/map": "*",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^6.0.3"
+  }
+}

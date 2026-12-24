@@ -1,0 +1,226 @@
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { parseArgs } from "node:util";
+import { facts, InvalidMap, layOut, LIMITS, nameProblem, number, parseMap, plural, type SwarmMap } from "@swarms/map";
+import { collect } from "./collect/index.ts";
+import { isWorker } from "./collect/jobs.ts";
+import { count, type Count } from "./count.ts";
+import { toMap, type Range } from "./graph.ts";
+import { emptyRows, type Records } from "./records.ts";
+import { FOLDER, lastName, publish, remove, SITE, SiteError } from "./site.ts";
+
+declare const VERSION: string | undefined;
+
+const HELP = `See every coding agent you've run as one map.
+
+  npx agent-swarms                 Draw your map and open it, then offer to publish it
+  npx agent-swarms publish         Publish your map and get a link to share
+  npx agent-swarms delete <link>   Take a published map down
+  npx agent-swarms export <file>   Save this computer's records, to combine on another
+
+Options
+  --name <name>      What to call you on the map, like "One Sam, 1,204 agents"
+  --with <file>      Add another computer's export. Use it once for each computer
+  --from <date>      Leave out agents that started before this day, like 2026-10-01
+  --to <date>        Leave out agents that started after this day
+  --json             Print exactly what publishing would upload, and stop
+  --no-open          Don't open anything in a browser
+  --yes              Publish without asking first
+  --version, --help
+
+It reads what Claude Code, Codex, Antigravity, and T3 Code keep on this computer.
+Nothing leaves your computer until you publish. A published map has no prompts,
+replies, titles, project names, or folder names: https://github.com/attunehq/swarms#privacy
+`;
+
+/** Something the person can fix, said without a stack trace. */
+class Problem extends Error {}
+
+const say = (text = "") => void process.stderr.write(`${text}\n`);
+const interactive = Boolean(process.stdin.isTTY && process.stderr.isTTY);
+
+function options() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        name: { type: "string" }, with: { type: "string", multiple: true, default: [] }, from: { type: "string" }, to: { type: "string" },
+        json: { type: "boolean", default: false }, "no-open": { type: "boolean", default: false }, yes: { type: "boolean", short: "y", default: false },
+        version: { type: "boolean", short: "v", default: false }, help: { type: "boolean", short: "h", default: false },
+      },
+    });
+  } catch (error) {
+    throw new Problem(`${(error as Error).message}\nRun npx agent-swarms --help to see every option.`);
+  }
+}
+type Values = ReturnType<typeof options>["values"];
+
+function open(target: string): void {
+  const [command, args]: [string, string[]] = process.platform === "darwin" ? ["open", [target]] : process.platform === "win32" ? ["explorer.exe", [target]] : ["xdg-open", [target]];
+  // Without a browser, the printed path or link is still there to use.
+  spawn(command, args, { stdio: "ignore", detached: true }).on("error", () => {}).unref();
+}
+
+async function ask(question: string): Promise<string> {
+  const input = createInterface({ input: process.stdin, output: process.stderr });
+  try {
+    return (await input.question(question)).trim();
+  } finally {
+    input.close();
+  }
+}
+
+async function readThisComputer(): Promise<Records> {
+  let shown = "";
+  const show = (text: string) => {
+    if (process.stderr.isTTY && text !== shown) process.stderr.write(`\r\x1b[K${text}`);
+    shown = text;
+  };
+  show("Reading your agents…");
+  const { records, found, problems } = await collect(homedir(), process.env, (fraction) => show(`Reading your agents… ${Math.floor(fraction * 100)}%`));
+  show("");
+  for (const problem of problems) say(`! ${problem}. Its agents are missing from this map. Please report it: https://github.com/attunehq/swarms/issues`);
+  if (found.length === 0) throw new Problem("There are no agents to draw: Claude Code, Codex, Antigravity, and T3 Code have nothing saved on this computer.");
+  return records;
+}
+
+function readExport(file: string): Records {
+  let records: Records;
+  try {
+    records = JSON.parse(readFileSync(file, "utf8")) as Records;
+  } catch (error) {
+    throw new Problem(`${file} can't be read: ${(error as Error).message}`);
+  }
+  if (records?.v !== 1 || !records.rows || Object.keys(emptyRows()).some((key) => !Array.isArray(records.rows[key as keyof Records["rows"]]))) {
+    throw new Problem(`${file} isn't an export from this version of agent-swarms.`);
+  }
+  return records;
+}
+
+function range(values: Values): Range {
+  for (const key of ["from", "to"] as const) {
+    const value = values[key];
+    if (value !== undefined && (!/^\d{4}-\d\d-\d\d$/.test(value) || Number.isNaN(Date.parse(value)))) throw new Problem(`--${key} needs a day like 2026-10-01, not ${value}.`);
+  }
+  return { from: values.from ?? "0000-01-01", to: values.to ?? "9999-12-31" };
+}
+
+/** Claude Code deletes old sessions, so a map made later would be smaller than it could be. */
+function keepingTip(): string | null {
+  const file = join(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"), "settings.json");
+  if (!existsSync(join(homedir(), ".claude", "projects"))) return null;
+  try {
+    if (existsSync(file) && (JSON.parse(readFileSync(file, "utf8")) as { cleanupPeriodDays?: number }).cleanupPeriodDays !== undefined) return null;
+  } catch {
+    return null;
+  }
+  return `Claude Code deletes sessions after 30 days. To keep them for a bigger map later, add "cleanupPeriodDays": 3650 to ${file}`;
+}
+
+function summary(map: SwarmMap, counted: Count): string {
+  const f = facts(map);
+  const messages = f.messages > 0 ? `, and ${plural(f.messages, "message")} from you` : "";
+  const out = [...counted.leftOut.values()].reduce((a, b) => a + b, 0);
+  return `${plural(f.agents, "agent")} in ${plural(f.swarms, "swarm")}${messages}.${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
+}
+
+async function pickName(given: string | undefined, askFor: boolean): Promise<string> {
+  if (given !== undefined) {
+    const problem = nameProblem(given);
+    if (problem) throw new Problem(`--name won't work: ${problem}.`);
+    return given;
+  }
+  const last = lastName();
+  if (!askFor) return last;
+  for (;;) {
+    const answer = await ask(last ? `Name to show on it [${last}], or - for none: ` : "Name to show on it, or Enter for none: ");
+    const name = answer === "-" ? "" : answer || last;
+    const problem = nameProblem(name);
+    if (!problem) return name;
+    say(`That won't work: ${problem}.`);
+  }
+}
+
+async function send(map: SwarmMap, values: Values): Promise<void> {
+  try {
+    parseMap(map); // The site makes the same check. Here it can say what to do.
+  } catch (error) {
+    if (error instanceof InvalidMap && map.agents.parent.length > LIMITS.agents) throw new Problem(`The site takes maps of up to ${number(LIMITS.agents)} agents. Use --from to leave out older ones.`);
+    throw error;
+  }
+  if (process.stderr.isTTY) process.stderr.write("Publishing…");
+  const url = await publish(map).finally(() => process.stderr.isTTY && process.stderr.write("\r\x1b[K"));
+  say("Published. Anyone with this link can see it:");
+  process.stdout.write(`${url}\n`);
+  say(`To take it down: npx agent-swarms delete ${url}`);
+  // The page greets the person who made it. The link above is the one to share.
+  if (!values["no-open"]) open(`${url}#mine`);
+}
+
+async function main(): Promise<void> {
+  const { values, positionals } = options();
+  if (values.help) return void process.stdout.write(HELP);
+  if (values.version) return void process.stdout.write(`${typeof VERSION === "undefined" ? "dev" : VERSION}\n`);
+  const [command, target, ...extra] = positionals;
+  const takesTarget = command === "delete" || command === "export";
+  if ((command && !takesTarget && command !== "publish") || extra.length > 0 || (target && !takesTarget)) throw new Problem(`There's no "${positionals.join(" ")}" command. Run npx agent-swarms --help to see them all.`);
+
+  if (command === "delete") {
+    if (!target) throw new Problem("Which map? Run npx agent-swarms delete <link>.");
+    await remove(target);
+    return say("Deleted. The link no longer works.");
+  }
+  if (command === "export") {
+    if (!target) throw new Problem("Where to? Run npx agent-swarms export <file>.");
+    writeFileSync(target, JSON.stringify(await readThisComputer()), { mode: 0o600 });
+    say(`Saved to ${target}. Copy it to your other computer and run: npx agent-swarms --with ${target}`);
+    return say("Keep it private: unlike a published map, it has project names, folder names, and titles in it.");
+  }
+
+  const days = range(values);
+  const others = values.with.map(readExport);
+  await pickName(values.name, false); // Says what is wrong with a name before the slow part.
+  if (command === "publish" && !values.yes && !values.json && !interactive) throw new Problem("Publishing makes the map public. Once the person whose agents these are agrees, run this again with --yes.");
+  const mine = await readThisComputer();
+  const records = [mine, ...others.filter((r) => r.id !== mine.id)];
+  if (new Set(records.map((r) => r.id)).size < records.length) throw new Problem("Two of those exports are from the same computer. Use only its newest one.");
+  const counted = count(records);
+  const make = (name: string) => toMap(counted, days, name);
+  if (counted.agents.size === 0) throw new Problem("There are no agents to draw yet. Run a few and come back.");
+
+  const { map, names } = make(await pickName(values.name, false));
+  if (values.json) return void process.stdout.write(`${JSON.stringify(map)}\n`);
+  say(summary(map, counted));
+
+  if (command !== "publish") {
+    mkdirSync(FOLDER, { recursive: true, mode: 0o700 });
+    const file = join(FOLDER, "map.html");
+    // In the source folder the built page is next door; in the package it is beside this file.
+    const template = readFileSync(new URL(import.meta.url.endsWith(".ts") ? "../dist/page.html" : "./page.html", import.meta.url), "utf8");
+    const data = JSON.stringify({ map, names, layout: layOut(map) }).replaceAll("<", "\\u003c");
+    writeFileSync(file, template.replace("/*DATA*/", () => data), { mode: 0o600 });
+    say(`Your map is at ${file}`);
+    if (!values["no-open"]) open(file);
+    const tip = keepingTip();
+    if (tip) say(`\n${tip}`);
+    if (!interactive) return say("\nTo get a link you can share: npx agent-swarms publish");
+  }
+  if (!values.yes) {
+    say(`\nPublishing puts the dots, lines, and colors at ${SITE.replace("https://", "")}, where anyone with the link can see them.`);
+    say("No prompts, titles, project names, or folder names are uploaded.");
+    if (!/^y(es)?$/i.test(await ask("Publish it? [y/N] "))) return say("Not published.");
+  }
+  await send(make(await pickName(values.name, !values.yes)).map, values);
+}
+
+if (!isWorker) {
+  main().catch((error: unknown) => {
+    const expected = error instanceof Problem || error instanceof SiteError;
+    say(expected ? error.message : `Something went wrong. Please report it at https://github.com/attunehq/swarms/issues\n\n${error instanceof Error ? error.stack : String(error)}`);
+    process.exitCode = 1;
+  });
+}
