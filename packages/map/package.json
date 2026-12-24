@@ -13,5 +13,5 @@
     "test": "node --test 'test/*.test.ts'"
   },
   "dependencies": { "d3-force": "^3.0.1" },
-  "devDependencies": { "@types/d3-force": "^3.0.10", "@types/node": "^24.0.0", "typescript": "^6.0.3" }
+  "devDependencies": { "@types/d3-force": "^3.0.10", "@types/node": "^26.6.12", "typescript": "^7.1.2" }
 }
