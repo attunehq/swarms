@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { facts, InvalidMap, layOut, LIMITS, makeup, nameProblem, number, parseMap, plural, type SwarmMap } from "@swarms/map";
+import { facts, InvalidMap, layOut, LIMITS, makeup, nameProblem, number, parseMap, plural, spoke, type SwarmMap } from "@swarms/map";
 import { collect } from "./collect/index.ts";
 import { isWorker } from "./collect/jobs.ts";
 import { count, type Count } from "./count.ts";
@@ -126,7 +126,7 @@ function keepingTip(): string | null {
 
 function summary(map: SwarmMap, counted: Count): string {
   const f = facts(map);
-  const messages = f.messages > 0 ? `You sent them ${plural(f.messages, "message")}.` : "";
+  const messages = f.messages > 0 ? `You sent them ${plural(f.messages, "message")}${spoke(f) ? `, and ${spoke(f)}` : ""}.` : "";
   const out = [...counted.leftOut.values()].reduce((a, b) => a + b, 0);
   return `${plural(f.agents, "agent")}: ${makeup(f)}. ${messages}${out > 0 ? ` Left out ${plural(out, "session")} that did no work of their own.` : ""}`;
 }

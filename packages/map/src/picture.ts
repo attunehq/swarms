@@ -1,7 +1,7 @@
 // Pictures of a map for places that can't show the page: link previews, and a poster to post.
 import { MODELS } from "./format.ts";
-import { DARK, EVERYTHING, fit, FONT, paint, type Canvas2D, type Scene } from "./paint.ts";
-import { facts, headline, lead, number, plural, whose } from "./words.ts";
+import { DARK, EVERYTHING, FONT, paint, type Canvas2D, type Scene } from "./paint.ts";
+import { facts, highlights, plural, sentence, spoke, type Facts } from "./words.ts";
 
 export type Picture = { width: number; height: number; draw: (g: Canvas2D) => void };
 export const SITE = "swarms.attune.inc";
@@ -24,105 +24,131 @@ function largest(g: Canvas2D, text: string, weight: number, size: number, width:
   return fitted;
 }
 
-/** What the colors and lines mean, and how many there are of each. */
-function key(s: Scene, mine = false): { color: string; text: string; line: boolean }[] {
-  const f = facts(s.map);
-  return [
-    ...MODELS.flatMap((name, m) => (f.byModel[m]! > 0 ? [{ color: DARK.models[m]!, text: `${name} (${number(f.byModel[m]!)})`, line: false }] : [])),
-    ...(f.messages > 0 ? [{ color: DARK.person, text: `${whose(s.map.name, mine)} messages (${number(f.messages)})`, line: true }] : []),
-    ...(f.links > 0 ? [{ color: DARK.link, text: "Messages between swarms", line: true }] : []),
-  ];
+/** "One Sam," and "40 coding agents", for people who have never heard of any of this. */
+const who = (s: Scene, f: Facts) => [...(s.map.name ? [`One ${s.map.name},`] : []), plural(f.agents, "coding agent")];
+
+/** The one thing to read, and the smaller facts that are left. */
+function story(s: Scene, f: Facts): { hook: string; rest: [label: string, value: string][] } {
+  const rest = highlights(s.map, f);
+  const said = sentence(spoke(f)).slice(0, -1);
+  if (said || rest.length === 0) return { hook: said, rest };
+  const [label, value] = rest[0]!;
+  return { hook: `${label}: ${value}`, rest: rest.slice(1) };
 }
 
-/** Draws the key on as many lines as it needs, and says where the last one is. */
-function drawKey(g: Canvas2D, s: Scene, x: number, y: number, width: number, size: number): number {
+/** Which color is which model, ending at a point on the right. */
+function models(g: Canvas2D, f: Facts, right: number, y: number, size: number): void {
+  g.textAlign = "right";
   g.font = `500 ${size}px ${FONT}`;
-  g.textAlign = "left";
-  let [at, row] = [x, y];
-  for (const { color, text, line } of key(s)) {
-    const mark = line ? size * 1.45 : size * 0.8;
-    const wide = mark + size * 0.45 + g.measureText(text).width;
-    if (at > x && at + wide > x + width) [at, row] = [x, row + size * 1.7];
-    g.fillStyle = color;
-    g.beginPath();
-    if (line) g.roundRect(at, row - size * 0.45, mark, size * 0.2, size * 0.1);
-    else g.arc(at + mark / 2, row - size * 0.35, mark / 2, 0, 7);
-    g.fill();
+  let x = right;
+  for (const [m, name] of [...MODELS.entries()].reverse()) {
+    if (f.byModel[m] === 0) continue;
     g.fillStyle = DARK.dim;
-    g.fillText(text, at + mark + size * 0.45, row);
-    at += wide + size * 1.3;
+    g.fillText(name, x, y);
+    x -= g.measureText(name).width + size * 0.64;
+    g.fillStyle = DARK.models[m];
+    g.beginPath();
+    g.arc(x, y - size * 0.34, size * 0.34, 0, 7);
+    g.fill();
+    x -= size;
   }
-  return row;
 }
 
-/** The whole map with its title and key, tall like the page. */
-export function poster(s: Scene): Picture {
-  const [width, k] = [2400, 2];
-  const view = fit(s, width, k);
-  const [margin, top] = [40 * k, 236 * k];
-  return {
-    width,
-    height: top + view.height + 84 * k,
-    draw(g) {
-      g.fillStyle = DARK.bg;
-      g.fillRect(0, 0, width, top + view.height + 84 * k);
-      g.textAlign = "left";
-      g.fillStyle = DARK.ink;
-      const title = headline(s.map);
-      largest(g, title, 700, 60 * k, width - margin * 2);
-      g.fillText(title, margin, 112 * k);
-      g.font = `400 ${21 * k}px ${FONT}`;
-      wrap(g, lead(s.map), 760 * k).forEach((line, i) => g.fillText(line, margin, (156 + i * 30) * k));
-      g.save();
-      g.translate(0, top);
-      paint(g, s, view, DARK, EVERYTHING);
-      g.restore();
-      const last = drawKey(g, s, margin, top + view.height + 44 * k, width - margin * 2 - 260 * k, 16 * k);
-      g.font = `600 ${18 * k}px ${FONT}`;
-      g.textAlign = "right";
-      g.fillStyle = DARK.ink;
-      g.fillText(SITE, width - margin, last);
-    },
+type Block = { x: number; y: number; width: number; small: number; big: number };
+/** Writes in the block of color: who, then the hook as big as it goes. Without a hook, who is the big part. */
+function tell(g: Canvas2D, who: string[], hook: string, { x, y, width, small, big }: Block): void {
+  g.fillStyle = DARK.bg;
+  g.textAlign = "left";
+  // Every line has its own place whatever its length, so a long name can't push the rest out.
+  const put = (line: string, weight: number, size: number) => {
+    y += size * 0.98;
+    const fitted = largest(g, line, weight, size, width);
+    g.fillText(line, x - fitted * 0.03, y - (size - fitted) * 0.35);
   };
+  for (const line of who) put(line, hook ? 700 : 800, hook ? small : big);
+  if (!hook) return;
+  y += small * 0.12;
+  g.font = `800 ${big}px ${FONT}`;
+  for (const line of wrap(g, hook, width)) put(line, 800, big);
 }
 
-/** The picture that X, Bluesky, LinkedIn, Slack, and the rest show for a link. */
-export function card(s: Scene): Picture {
-  const [width, height] = [2400, 1260];
+/**
+ * The picture to post, tall so that it fills a phone. The person is the block of color at the
+ * top, and their messages run down out of it.
+ */
+export function poster(s: Scene): Picture {
+  const [width, height, margin, block] = [2160, 2700, 104, 830];
   return {
     width,
     height,
     draw(g) {
+      const f = facts(s.map);
+      const { hook, rest } = story(s, f);
       g.fillStyle = DARK.bg;
       g.fillRect(0, 0, width, height);
-      const f = facts(s.map);
-      const [left, column, mapWidth] = [88, 880, 1400];
+
       const [wide, tall] = [s.box.x1 - s.box.x0, s.box.y1 - s.box.y0];
-      const top = f.messages > 0 ? 132 : 40;
-      const scale = Math.min((mapWidth - 40) / wide, (height - top - 32) / tall, 14);
-      const down = Math.max(0, (height - tall * scale - top - 32) / 2);
+      const [top, bottom] = [block + 130, 2470];
+      const scale = Math.min((width - 80) / wide, (bottom - top) / tall);
+      const down = (bottom - top - tall * scale) / 2;
+      paint(g, s, { width, height, scale, middle: width / 2, top: top + down, bar: block, barWidth: Math.min(width * 0.8, wide * scale), weight: 2.1, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
+
+      g.fillStyle = DARK.person;
+      g.fillRect(0, 0, width, block);
+      tell(g, hook ? [who(s, f).join(" ")] : who(s, f), hook, { x: margin, y: hook ? 84 : 120, width: width - margin * 2, small: 132, big: 252 });
+
+      rest.forEach(([label, value], i) => {
+        const x = margin + i * 470;
+        g.textAlign = "left";
+        g.font = `500 44px ${FONT}`;
+        g.fillStyle = DARK.dim;
+        g.fillText(label, x, 2536);
+        g.font = `700 60px ${FONT}`;
+        g.fillStyle = DARK.ink;
+        g.fillText(value, x, 2614);
+      });
+      models(g, f, width - margin, 2536, 44);
+      g.textAlign = "right";
+      g.font = `700 60px ${FONT}`;
+      g.fillStyle = DARK.person;
+      g.fillText(`Make yours: ${SITE}`, width - margin, 2614);
+    },
+  };
+}
+
+/**
+ * The picture that X, Bluesky, LinkedIn, Slack, and the rest show for a link: the tall one on
+ * its side, so the messages run out of the person to the right.
+ */
+export function card(s: Scene): Picture {
+  const [width, height, margin, block] = [2400, 1260, 84, 1000];
+  return {
+    width,
+    height,
+    draw(g) {
+      const f = facts(s.map);
+      const { hook } = story(s, f);
+      g.fillStyle = DARK.bg;
+      g.fillRect(0, 0, width, height);
+
+      // Turned a quarter, so what is down in the map goes right.
+      const [wide, tall] = [s.box.x1 - s.box.x0, s.box.y1 - s.box.y0];
+      const room = width - block;
+      const [top, bottom] = [130, room - 40];
+      const scale = Math.min((height - 60) / wide, (bottom - top) / tall);
+      const down = (bottom - top - tall * scale) / 2;
       g.save();
-      g.translate(width - mapWidth, down);
-      const barWidth = Math.min(mapWidth * 0.46, wide * scale * 0.7);
-      paint(g, s, { width: mapWidth, height, scale, middle: mapWidth / 2, top, bar: 62, barWidth, weight: 1.7, zoom: 1, panX: 0, panY: 0 }, DARK, EVERYTHING);
+      g.translate(block, height);
+      g.rotate(-Math.PI / 2);
+      paint(g, s, { width: height, height: room, scale, middle: height / 2, top: top + down, bar: 0, barWidth: Math.min(height * 0.86, wide * scale), weight: 1.7, zoom: 1, panX: 0, panY: 0 }, DARK, { ...EVERYTHING, bar: false });
       g.restore();
 
-      g.textAlign = "left";
-      g.fillStyle = DARK.ink;
-      const lines = [...(s.map.name ? [`One ${s.map.name},`] : []), number(f.agents), f.agents === 1 ? "agent" : "agents"];
-      // A long name shrinks its own line, not the number.
-      const sizes = lines.map((line) => largest(g, line, 700, 190, column));
-      let y = (height - sizes.reduce((a, b) => a + b)) / 2 - 30;
-      lines.forEach((line, i) => {
-        g.font = `700 ${sizes[i]}px ${FONT}`;
-        g.fillText(line, left - sizes[i]! * 0.03, (y += sizes[i]!) - sizes[i]! * 0.2);
-      });
-      g.font = `500 46px ${FONT}`;
-      g.fillStyle = DARK.dim;
-      if (f.swarms > 0) g.fillText([plural(f.swarms, "swarm"), f.alone > 0 && `${number(f.alone)} working alone`].filter(Boolean).join(", "), left, y + 62);
-      g.font = `600 42px ${FONT}`;
-      g.fillStyle = DARK.ink;
-      g.fillText(SITE, left, height - 84);
+      g.fillStyle = DARK.person;
+      g.fillRect(0, 0, block, height);
+      tell(g, who(s, f), hook, { x: margin, y: 62, width: block - margin * 2, small: 82, big: 196 });
+      g.font = `700 54px ${FONT}`;
+      g.fillStyle = DARK.bg;
+      g.fillText(SITE, margin, height - 76);
     },
   };
 }

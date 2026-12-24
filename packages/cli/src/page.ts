@@ -1,5 +1,5 @@
 // Runs in the page that opens on your own computer.
-import { headline, lead, poster, scene, type Canvas2D, type Layout, type SwarmMap } from "@swarms/map";
+import { facts, headline, lead, poster, scene, sentence, spoke, type Canvas2D, type Layout, type SwarmMap } from "@swarms/map";
 import { mount, type Names } from "@swarms/map/viewer";
 
 const { map, names, layout } = JSON.parse(document.getElementById("data")!.textContent!) as { map: SwarmMap; names: Names; layout: Layout };
@@ -7,6 +7,7 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 
 document.title = headline(map);
 $("title").textContent = headline(map);
+$("spoke").textContent = sentence(spoke(facts(map)));
 $("lead").textContent = lead(map);
 mount($("map"), map, layout, { mine: true, names });
 

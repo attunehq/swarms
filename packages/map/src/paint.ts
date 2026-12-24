@@ -63,7 +63,7 @@ export const FONT = '"Hanken Grotesk", system-ui, sans-serif';
 /** The functions both the browser's canvas and the server's have. */
 export type Canvas2D = Pick<
   CanvasRenderingContext2D,
-  | "beginPath" | "moveTo" | "lineTo" | "quadraticCurveTo" | "bezierCurveTo" | "arc" | "roundRect" | "stroke" | "fill" | "fillText" | "fillRect" | "measureText" | "save" | "restore" | "translate"
+  | "beginPath" | "moveTo" | "lineTo" | "quadraticCurveTo" | "bezierCurveTo" | "arc" | "roundRect" | "stroke" | "fill" | "fillText" | "fillRect" | "measureText" | "save" | "restore" | "translate" | "rotate"
   | "lineCap" | "lineWidth" | "globalAlpha" | "font" | "textAlign"
 > & { strokeStyle: unknown; fillStyle: unknown };
 
