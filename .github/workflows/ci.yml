@@ -36,5 +36,5 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 18
-      - run: node packages/cli/dist/start.js 2>&1 | grep "needs Node 22.15"
+      - run: (node packages/cli/dist/start.js 2>&1 || true) | grep "needs Node 22.15"
         shell: bash
